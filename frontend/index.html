@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Messagerie Sécurisée - Salons Privés</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- OVERLAY POUR MENU MOBILE -->
+    <div id="mobileBackdrop" class="mobile-backdrop"></div>
+
+    <!-- ======================================================== -->
+    <!-- ÉCRAN 0 : AUTHENTIFICATION (COMPTE PERSISTANT SUPABASE)  -->
+    <!-- ======================================================== -->
+    <div id="authScreen" class="screen active">
+      <div class="auth-card glass-panel">
+        <div class="card-top-bar">
+          <div class="app-logo-badge">🔒 Messagerie Sécurisée</div>
+          <button type="button" class="btn-icon theme-toggle-btn" title="Basculer thème clair/sombre">🌓</button>
+        </div>
+
+        <div class="auth-header">
+          <h1 id="authTitle">Connexion</h1>
+          <p id="authSubtitle">Ravi de vous revoir ! Entrez vos identifiants.</p>
+        </div>
+
+        <form id="authForm" class="auth-form">
+          <div id="authError" class="auth-error-banner"></div>
+
+          <div class="form-group">
+            <label for="authUsername">Nom d'utilisateur</label>
+            <input type="text" id="authUsername" placeholder="Ex: Sarah, Alex..." required autocomplete="username" />
+          </div>
+
+          <div class="form-group">
+            <label for="authPassword">Mot de passe</label>
+            <input type="password" id="authPassword" placeholder="••••••••" required autocomplete="current-password" />
+          </div>
+
+          <div id="authConfirmGroup" class="form-group hidden">
+            <label for="authConfirmPwd">Confirmer le mot de passe</label>
+            <input type="password" id="authConfirmPwd" placeholder="••••••••" autocomplete="new-password" />
+          </div>
+
+          <button type="submit" id="authSubmitBtn" class="btn-primary btn-block">
+            Se connecter
+          </button>
+        </form>
+
+        <div class="auth-footer">
+          <span id="authSwitchText">Pas encore de compte ?</span>
+          <button type="button" id="authSwitchBtn" class="btn-link">Créer un compte</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- ÉCRAN 1 : CHOIX DU SALON (LOBBY SIMPLE & INTUITIF)       -->
+    <!-- ======================================================== -->
+    <div id="lobbyScreen" class="screen">
+      <div class="lobby-card glass-panel">
+        <div class="card-top-bar">
+          <div class="user-greeting-badge">
+            <span>👋 Connecté en tant que <strong id="lobbyWelcomeUser">Utilisateur</strong></span>
+            <button type="button" id="logoutLobbyBtn" class="btn-icon-subtle" title="Changer de compte">Déconnexion</button>
+          </div>
+          <button type="button" class="btn-icon theme-toggle-btn" title="Basculer thème clair/sombre">🌓</button>
+        </div>
+
+        <div class="lobby-header">
+          <h1>Rejoindre une discussion</h1>
+          <p>Créez un salon privé ou entrez le code à 6 chiffres partagé par vos amis.</p>
+        </div>
+
+        <!-- SÉLECTEUR DE MODE : 2 CHOIX CLAIRS -->
+        <div class="lobby-tabs">
+          <button type="button" id="tabGenerateCode" class="tab-btn active">
+            <span>✨ Nouveau Salon</span>
+            <small>Générer un code</small>
+          </button>
+          <button type="button" id="tabEnterCode" class="tab-btn">
+            <span>🔑 Rejoindre</span>
+            <small>Entrer un code</small>
+          </button>
+        </div>
+
+        <!-- CHOIX 1 : GÉNÉRER UN CODE (6 CHIFFRES : XXX-XXX) -->
+        <form id="generateForm" class="lobby-mode-form active">
+          <div class="code-box">
+            <span class="code-box-label">Code d'invitation à 6 chiffres :</span>
+            <div class="code-box-value">
+              <span id="generatedCodeDisplay">856-875</span>
+              <button type="button" id="regenerateCodeBtn" class="btn-icon" title="Changer de code">🔄</button>
+            </div>
+            <p class="code-box-hint">Partagez ce code avec vos amis pour qu'ils vous rejoignent.</p>
+          </div>
+
+          <button type="submit" class="btn-primary btn-block">
+            <span>Créer et Entrer</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+        </form>
+
+        <!-- CHOIX 2 : ENTRER UN CODE EXISTANT -->
+        <form id="enterForm" class="lobby-mode-form">
+          <div class="form-group">
+            <label for="roomCodeInput">Code d'invitation (6 chiffres)</label>
+            <input type="text" id="roomCodeInput" placeholder="Ex: 856-875" required autocomplete="off" style="text-transform: uppercase;" />
+            <span class="help-text">Entrez le code partagé par votre ami (ex: 856-875).</span>
+          </div>
+
+          <button type="submit" class="btn-primary btn-block">
+            <span>Rejoindre la discussion</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- ÉCRAN 2 : APPLICATION DE CHAT (DESIGN MODERNE & CONFORT) -->
+    <!-- ======================================================== -->
+    <div id="chatScreen" class="screen">
+      <!-- HEADER ÉPURÉ & ÉLÉGANT -->
+      <header class="app-header glass-panel">
+        <div class="header-left">
+          <button id="mobileMenuToggleBtn" class="btn-icon mobile-menu-btn" title="Ouvrir les conversations">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          
+          <div class="room-pill">
+            <span class="room-pill-label">Salon :</span>
+            <span id="currentRoomCode" class="room-pill-code">---</span>
+            <button id="copyRoomCodeBtn" class="btn-icon-sm" title="Copier le code">📋</button>
+          </div>
+
+          <!-- BOUTON '+' POUR AJOUTER OU REJOINDRE UN AUTRE SALON -->
+          <button id="headerAddRoomBtn" class="btn-add-room-header" title="Nouveau salon ou rejoindre (+)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span class="btn-add-room-text">Salon</span>
+          </button>
+        </div>
+
+        <div class="header-right">
+          <div class="online-tag">
+            <span class="status-dot"></span>
+            <span id="memberCountText">1 participant</span>
+          </div>
+
+          <button type="button" class="btn-icon theme-toggle-btn" title="Basculer thème clair/sombre">🌓</button>
+
+          <button id="leaveAppBtn" class="btn-ghost-danger btn-sm" title="Quitter la discussion">
+            Déconnexion
+          </button>
+        </div>
+      </header>
+
+      <!-- CORPS PRINCIPAL -->
+      <div class="chat-container">
+        <!-- BARRE LATÉRALE : SALONS & PARTICIPANTS -->
+        <aside id="chatSidebar" class="chat-sidebar glass-panel">
+          <div class="sidebar-top">
+            <button id="openNewRoomModalBtn" class="btn-secondary btn-sm btn-block">
+              <span>➕ Nouveau Salon</span>
+            </button>
+          </div>
+
+          <!-- MES CONVERSATIONS -->
+          <div class="sidebar-group">
+            <div class="group-header">
+              <span>Mes Salons</span>
+              <span id="roomCountBadge" class="counter-badge">1</span>
+            </div>
+            <ul id="roomsList" class="rooms-list"></ul>
+          </div>
+
+          <!-- PARTICIPANTS DU SALON -->
+          <div class="sidebar-group participants-group">
+            <div class="group-header">
+              <span>Participants en ligne</span>
+            </div>
+            <ul id="userList" class="user-list"></ul>
+          </div>
+
+          <div class="sidebar-user-card">
+            <div class="user-avatar" id="myAvatar">M</div>
+            <div class="user-info">
+              <span class="user-name" id="currentUsername">Moi</span>
+              <span class="user-status">En ligne</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ZONE DE DISCUSSION PRINCIPALE -->
+        <main class="chat-main glass-panel">
+          <div id="messagesFeed" class="messages-feed">
+            <div class="room-intro-card">
+              <div class="intro-icon">💬</div>
+              <h3 id="introTitle">Bienvenue dans la discussion !</h3>
+              <p>Partagez le code de ce salon pour inviter des amis. Vos messages sont synchronisés en temps réel.</p>
+            </div>
+          </div>
+
+          <!-- BARRE D'AVANCEMENT D'ENVOI -->
+          <div id="uploadProgressContainer" class="progress-box hidden">
+            <div class="progress-labels">
+              <span id="progressFileName">Envoi en cours...</span>
+              <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressBarFill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- ZONE DE SAISIE MODERNE -->
+          <footer class="chat-input-bar">
+            <!-- Inputs cachés -->
+            <input type="file" id="photoInput" accept="image/*" style="display: none;" />
+            <input type="file" id="fileInput" style="display: none;" />
+
+            <div class="attachment-actions">
+              <button type="button" id="attachPhotoBtn" class="btn-attach" title="Joindre une photo">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+              </button>
+              <button type="button" id="attachFileBtn" class="btn-attach" title="Joindre un fichier">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+              </button>
+            </div>
+
+            <form id="sendMessageForm" class="message-form">
+              <input type="text" id="messageInput" placeholder="Écrivez un message..." autocomplete="off" />
+              <button type="submit" id="sendBtn" class="btn-send-round" title="Envoyer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+              </button>
+            </form>
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <!-- MODALE : REJOINDRE OU CRÉER UN AUTRE SALON -->
+    <div id="newRoomModal" class="modal">
+      <div class="modal-dialog glass-panel">
+        <div class="modal-header">
+          <h3>Ajouter une conversation</h3>
+          <button id="closeNewRoomModalBtn" class="btn-icon">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-tabs">
+            <button type="button" id="modalTabGen" class="tab-btn active">Créer un salon</button>
+            <button type="button" id="modalTabEnter" class="tab-btn">Entrer un code</button>
+          </div>
+
+          <form id="modalJoinForm" class="modal-form">
+            <div id="modalGenBox" class="code-box">
+              <span class="code-box-label">Code suggéré (6 chiffres) :</span>
+              <div class="code-box-value">
+                <span id="modalGenCodeDisplay">856-875</span>
+                <button type="button" id="modalRegenBtn" class="btn-icon">🔄</button>
+              </div>
+            </div>
+
+            <div id="modalEnterBox" class="form-group hidden">
+              <label for="modalRoomCodeInput">Code du salon</label>
+              <input type="text" id="modalRoomCodeInput" placeholder="Ex: 856-875" style="text-transform: uppercase;" />
+            </div>
+
+            <button type="submit" class="btn-primary btn-block">
+              <span>Accéder à ce salon</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL D'APERÇU IMAGE -->
+    <div id="imageModal" class="modal">
+      <div class="modal-content">
+        <button id="closeImageModalBtn" class="modal-close">✕</button>
+        <img id="modalImagePreview" src="" alt="Aperçu photo" />
+        <div class="modal-footer">
+          <span id="modalImageName">photo.jpg</span>
+          <a id="modalDownloadLink" class="btn-primary btn-sm" download>Télécharger l'image</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTENEUR DES NOTIFICATIONS TOAST -->
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Java Maven build outputs
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Logs and runtime storage
+*.log
+**/storage/uploads/*
+!**/storage/uploads/.gitkeep
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

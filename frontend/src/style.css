@@ -1,0 +1,1446 @@
+/* ==========================================================================
+   APPLE HIG DESIGN SYSTEM — LIQUID GLASS & iMESSAGE EXPERIENCE
+   Inspiré des guidelines Apple iOS 26+ / macOS 26 Sequoia (Liquid Glass, SF Pro)
+   ========================================================================== */
+
+:root, [data-theme="dark"] {
+  /* Surface & Canvas (Apple OLED Black & System Gray Materials) */
+  --bg-app: #000000;
+  --bg-ambient: radial-gradient(circle at 50% -10%, rgba(10, 132, 255, 0.14) 0%, transparent 65%),
+                radial-gradient(circle at 90% 100%, rgba(94, 92, 230, 0.08) 0%, transparent 50%);
+  --bg-surface: rgba(28, 28, 30, 0.72);
+  --bg-surface-elevated: rgba(38, 38, 42, 0.82);
+  --bg-card: rgba(28, 28, 30, 0.78);
+  --bg-input: rgba(44, 44, 46, 0.65);
+  --bg-segmented: rgba(118, 118, 128, 0.24);
+
+  /* Bordures & Effet Verre (Specular Highlights & Hairline Borders) */
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-highlight: rgba(255, 255, 255, 0.18);
+  --border-focus: rgba(10, 132, 255, 0.55);
+  --glass-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  /* Typographie (Apple Semantic Labels) */
+  --text-primary: #ffffff;
+  --text-secondary: rgba(235, 235, 245, 0.65);
+  --text-muted: rgba(235, 235, 245, 0.38);
+
+  /* Couleurs Système Apple (HIG) */
+  --accent-primary: #0a84ff;       /* Apple System Blue (Dark) */
+  --accent-hover: #0071e3;
+  --accent-gradient: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%);
+  --status-online: #30d158;        /* Apple System Green */
+  --status-danger: #ff453a;        /* Apple System Red */
+  --status-warning: #ffd60a;       /* Apple System Yellow */
+
+  /* Bulles de Chat iMessage */
+  --bubble-incoming: #242426;      /* Apple Neutral Bubble */
+  --bubble-incoming-border: rgba(255, 255, 255, 0.06);
+  --bubble-incoming-text: #f2f2f7;
+  --bubble-outgoing: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%); /* iMessage Blue */
+  --bubble-outgoing-text: #ffffff;
+  --bubble-outgoing-shadow: 0 3px 10px rgba(10, 132, 255, 0.28);
+
+  /* Code & Badges */
+  --code-box-bg: rgba(44, 44, 46, 0.55);
+  --code-box-color: #64d2ff;       /* Apple System Cyan */
+
+  /* Rayons de courbure Squircle Apple */
+  --radius-pill: 9999px;
+  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+
+  /* Ombrages */
+  --shadow-card: 0 20px 45px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-button: 0 2px 8px rgba(10, 132, 255, 0.25);
+}
+
+[data-theme="light"] {
+  /* Surface & Canvas (Apple iOS System Grouped Background) */
+  --bg-app: #f2f2f7;
+  --bg-ambient: radial-gradient(circle at 50% -10%, rgba(0, 122, 255, 0.08) 0%, transparent 60%),
+                radial-gradient(circle at 90% 100%, rgba(88, 86, 214, 0.05) 0%, transparent 45%);
+  --bg-surface: rgba(255, 255, 255, 0.82);
+  --bg-surface-elevated: rgba(255, 255, 255, 0.95);
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --bg-input: rgba(238, 238, 240, 0.85);
+  --bg-segmented: rgba(118, 118, 128, 0.12);
+
+  /* Bordures & Effet Verre */
+  --border-subtle: rgba(60, 60, 67, 0.12);
+  --border-highlight: rgba(255, 255, 255, 0.85);
+  --border-focus: rgba(0, 122, 255, 0.45);
+  --glass-shadow: 0 16px 36px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  /* Typographie */
+  --text-primary: #000000;
+  --text-secondary: rgba(60, 60, 67, 0.65);
+  --text-muted: rgba(60, 60, 67, 0.38);
+
+  /* Couleurs Système Apple (HIG Light) */
+  --accent-primary: #007aff;       /* Apple System Blue (Light) */
+  --accent-hover: #0062cc;
+  --accent-gradient: linear-gradient(180deg, #007aff 0%, #0066d6 100%);
+  --status-online: #34c759;
+  --status-danger: #ff3b30;
+  --status-warning: #ffcc00;
+
+  /* Bulles de Chat iMessage */
+  --bubble-incoming: #e9e9eb;      /* iMessage Light Gray */
+  --bubble-incoming-border: rgba(0, 0, 0, 0.04);
+  --bubble-incoming-text: #000000;
+  --bubble-outgoing: linear-gradient(180deg, #007aff 0%, #0066d6 100%);
+  --bubble-outgoing-text: #ffffff;
+  --bubble-outgoing-shadow: 0 2px 8px rgba(0, 122, 255, 0.22);
+
+  /* Code & Badges */
+  --code-box-bg: rgba(255, 255, 255, 0.7);
+  --code-box-color: #007aff;
+
+  /* Rayons de courbure Squircle Apple */
+  --radius-pill: 9999px;
+  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+
+  /* Ombrages */
+  --shadow-card: 0 18px 40px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --shadow-button: 0 2px 8px rgba(0, 122, 255, 0.2);
+}
+
+/* ==========================================================================
+   RESET & FONDATIONS TYPOGRAPHIQUES (SAN FRANCISCO STACK)
+   ========================================================================== */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+              border-color 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+              color 0.15s ease;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Pro", system-ui, sans-serif;
+  background-color: var(--bg-app);
+  background-image: var(--bg-ambient);
+  background-attachment: fixed;
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow: hidden;
+  letter-spacing: -0.012em;
+}
+
+/* Barres de défilement subtiles style macOS / iOS */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.55);
+}
+
+#app {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  position: relative;
+}
+
+.screen {
+  display: none;
+  width: 100%;
+  height: 100%;
+}
+
+.screen.active {
+  display: flex;
+}
+
+/* Matériau Liquid Glass Apple */
+.glass-panel {
+  background: var(--bg-card);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Bouton basculeur de thème */
+.theme-toggle-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s ease;
+}
+.theme-toggle-btn:hover {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  transform: scale(1.05);
+}
+.theme-toggle-btn:active {
+  transform: scale(0.92);
+}
+
+/* ==========================================================================
+   ÉCRAN 0 : AUTHENTIFICATION (APPLE ID STYLE SHEET)
+   ========================================================================== */
+#authScreen {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 410px;
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  animation: appleSpringScale 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.app-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--accent-primary);
+  border: 1px solid rgba(10, 132, 255, 0.24);
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.auth-header {
+  text-align: center;
+}
+.auth-header h1 {
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
+  color: var(--text-primary);
+}
+.auth-header p {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-error-banner {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--status-danger);
+  background: rgba(255, 69, 58, 0.1);
+  border: 1px solid rgba(255, 69, 58, 0.25);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  display: none;
+}
+.auth-error-banner:not(:empty) {
+  display: block;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-link {
+  background: transparent;
+  color: var(--accent-primary);
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: inherit;
+  transition: opacity 0.15s ease;
+}
+.btn-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   ÉCRAN 1 : LOBBY / CHOIX DU SALON (APPLE SHEET)
+   ========================================================================== */
+#lobbyScreen {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.lobby-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 34px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: appleSpringScale 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.user-greeting-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  background: rgba(10, 132, 255, 0.1);
+  color: var(--accent-primary);
+  border: 1px solid rgba(10, 132, 255, 0.22);
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.btn-icon-subtle {
+  background: transparent;
+  border: none;
+  color: var(--status-danger);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 2px;
+}
+.btn-icon-subtle:hover {
+  text-decoration: underline;
+}
+
+.lobby-header {
+  text-align: center;
+}
+.lobby-header h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
+}
+.lobby-header p {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+/* Segmented Control Apple (iOS Native Style) */
+.lobby-tabs, .modal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--bg-segmented);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.tab-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 8px 10px;
+  border-radius: calc(var(--radius-md) - 3px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tab-btn small {
+  font-size: 0.7rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+.tab-btn.active {
+  background: var(--accent-primary);
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+
+.lobby-mode-form {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+.lobby-mode-form.active {
+  display: flex;
+}
+
+/* Boîte de Code 6 Chiffres (Apple Monospace Card) */
+.code-box {
+  background: var(--code-box-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 16px;
+  text-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.code-box-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+.code-box-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.code-box-value span {
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: var(--code-box-color);
+  letter-spacing: 0.08em;
+}
+
+.code-box-hint {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+/* Champs de Formulaire Apple */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.form-group label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: -0.01em;
+}
+.form-group.hidden {
+  display: none;
+}
+
+input[type="text"], input[type="password"] {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  color: var(--text-primary);
+  font-size: 0.94rem;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+input[type="text"]:focus, input[type="password"]:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--border-focus);
+}
+
+.help-text {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* Boutons Apple avec physique Spring */
+button {
+  cursor: pointer;
+  font-family: inherit;
+  border: none;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+              opacity 0.15s ease,
+              background 0.2s ease,
+              box-shadow 0.2s ease;
+}
+button:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: var(--accent-gradient);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 12px 20px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-button);
+}
+.btn-primary:hover {
+  opacity: 0.94;
+}
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-secondary {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  padding: 9px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.btn-secondary:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.btn-ghost-danger {
+  background: rgba(255, 69, 58, 0.08);
+  color: var(--status-danger);
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 69, 58, 0.2);
+}
+.btn-ghost-danger:hover {
+  background: rgba(255, 69, 58, 0.18);
+}
+
+.btn-icon {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+}
+.btn-icon:hover {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.btn-icon-sm {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 4px;
+  font-size: 0.88rem;
+  border-radius: 6px;
+}
+.btn-icon-sm:hover {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   ÉCRAN 2 : CHAT PRINCIPAL (EXPÉRIENCE iMESSAGE & LIQUID GLASS)
+   ========================================================================== */
+#chatScreen {
+  flex-direction: column;
+  padding: 12px;
+  gap: 10px;
+}
+
+/* En-tête Navigation Flottante Apple */
+.app-header {
+  height: 56px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  border-radius: var(--radius-xl);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-menu-btn {
+  display: none;
+  padding: 6px;
+}
+
+/* Pilule Capsule Salon Actif (Apple Style) */
+.room-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-input);
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.room-pill-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.room-pill-code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--code-box-color);
+  letter-spacing: 0.04em;
+}
+
+/* Bouton [+ Salon] Capsule */
+.btn-add-room-header {
+  background: rgba(10, 132, 255, 0.12);
+  color: var(--accent-primary);
+  border: 1px solid rgba(10, 132, 255, 0.28);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.btn-add-room-header:hover {
+  background: var(--accent-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-button);
+}
+
+.btn-add-room-header svg {
+  flex-shrink: 0;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.online-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--status-online);
+  box-shadow: 0 0 10px rgba(48, 209, 88, 0.75);
+}
+
+/* Conteneur principal */
+.chat-container {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+  position: relative;
+}
+
+/* Sidebar Gauche (Dock Salons & Présence) */
+.chat-sidebar {
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  flex-shrink: 0;
+  gap: 14px;
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+}
+
+.sidebar-top {
+  flex-shrink: 0;
+}
+
+.sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 4px;
+}
+
+.counter-badge {
+  background: rgba(10, 132, 255, 0.16);
+  color: var(--accent-primary);
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.rooms-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  background: var(--bg-input);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.room-item:hover {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
+}
+.room-item.active {
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.35);
+}
+.room-item-name {
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.btn-room-del {
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+}
+.btn-room-del:hover {
+  background: rgba(255, 69, 58, 0.18);
+  color: var(--status-danger);
+}
+
+.user-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.user-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg-input);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+}
+
+.user-avatar-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.72rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-user-card {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+}
+
+.user-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  box-shadow: 0 2px 6px rgba(10, 132, 255, 0.35);
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.user-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+.user-status {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--status-online);
+}
+
+/* Zone de discussion principale */
+.chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+}
+
+.messages-feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.room-intro-card {
+  text-align: center;
+  padding: 24px 20px;
+  background: var(--bg-input);
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-subtle);
+  margin-bottom: 6px;
+}
+.intro-icon {
+  font-size: 2rem;
+  margin-bottom: 4px;
+}
+.room-intro-card h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.room-intro-card p {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+/* ==========================================================================
+   BULLES DE DISCUSSION (iMESSAGE STYLE)
+   ========================================================================== */
+.message-bubble {
+  max-width: 72%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: appleSpringMessage 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes appleSpringMessage {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes appleSpringScale {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.message-bubble.incoming {
+  align-self: flex-start;
+}
+.message-bubble.outgoing {
+  align-self: flex-end;
+}
+
+.message-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  padding: 0 4px;
+}
+.message-author {
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+.message-bubble.outgoing .message-author {
+  display: none;
+}
+.message-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.message-bubble.from-history .message-body {
+  border-left: 2px solid var(--accent-primary);
+  opacity: 0.96;
+}
+
+.message-body {
+  padding: 10px 15px;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  word-break: break-word;
+  letter-spacing: -0.01em;
+}
+
+/* Bulle reçue : Apple neutral gray */
+.message-bubble.incoming .message-body {
+  background: var(--bubble-incoming);
+  color: var(--bubble-incoming-text);
+  border-radius: 18px 18px 18px 4px;
+  border: 1px solid var(--bubble-incoming-border);
+}
+
+/* Bulle envoyée : iMessage radiant blue */
+.message-bubble.outgoing .message-body {
+  background: var(--bubble-outgoing);
+  color: var(--bubble-outgoing-text);
+  border-radius: 18px 18px 4px 18px;
+  box-shadow: var(--bubble-outgoing-shadow);
+}
+
+/* Carte Photo Apple */
+.photo-card {
+  padding: 6px;
+  background: var(--bg-surface-elevated);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+.photo-preview {
+  max-width: 290px;
+  max-height: 230px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.photo-preview:hover {
+  opacity: 0.94;
+  transform: scale(1.01);
+}
+.photo-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  padding: 6px 4px 2px 4px;
+}
+
+/* Carte Fichier Apple (iOS Document Style) */
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-surface-elevated);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  min-width: 240px;
+  box-shadow: var(--shadow-card);
+}
+.file-icon {
+  font-size: 1.7rem;
+  background: var(--bg-input);
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+.file-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.file-name {
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-size {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-dl {
+  background: rgba(10, 132, 255, 0.14);
+  color: var(--accent-primary);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+.btn-dl:hover {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+/* Bannières Système Apple (Pilule Capsule Haute Lisibilité) */
+.system-banner {
+  align-self: center;
+  background: rgba(44, 44, 46, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 5px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: #f2f2f7;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="light"] .system-banner {
+  background: rgba(230, 230, 235, 0.85);
+  border-color: rgba(60, 60, 67, 0.15);
+  color: #1c1c1e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.system-banner.join {
+  background: rgba(48, 209, 88, 0.16);
+  border-color: rgba(48, 209, 88, 0.38);
+  color: #30d158;
+}
+
+[data-theme="light"] .system-banner.join {
+  background: rgba(52, 199, 89, 0.15);
+  border-color: rgba(52, 199, 89, 0.35);
+  color: #248a3d;
+}
+
+.system-banner.leave {
+  background: rgba(255, 69, 58, 0.16);
+  border-color: rgba(255, 69, 58, 0.38);
+  color: #ff453a;
+}
+
+[data-theme="light"] .system-banner.leave {
+  background: rgba(255, 59, 48, 0.15);
+  border-color: rgba(255, 59, 48, 0.35);
+  color: #d70015;
+}
+
+.system-banner .system-time {
+  opacity: 0.75;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+
+/* Barre de progression Apple */
+.progress-box {
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+}
+.progress-box.hidden {
+  display: none;
+}
+.progress-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.progress-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(142, 142, 147, 0.2);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent-gradient);
+  transition: width 0.2s ease;
+}
+
+/* ==========================================================================
+   BARRE DE SAISIE FLOTTANTE iMESSAGE
+   ========================================================================== */
+.chat-input-bar {
+  padding: 10px 14px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.attachment-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-attach {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 8px;
+  border-radius: 50%;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.btn-attach:hover {
+  background: var(--bg-input);
+  color: var(--accent-primary);
+}
+
+.message-form {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 3px 6px 3px 16px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.message-form:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--border-focus);
+}
+
+.message-form input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 8px 0;
+  color: var(--text-primary);
+  font-size: 0.94rem;
+  font-family: inherit;
+  letter-spacing: -0.01em;
+}
+.message-form input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Bouton Envoyer iMessage : Cercle Bleu avec flèche montante Apple */
+.btn-send-round {
+  background: var(--accent-gradient);
+  color: #ffffff;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(10, 132, 255, 0.35);
+  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.btn-send-round:hover {
+  opacity: 0.94;
+}
+.btn-send-round:active {
+  transform: scale(0.88);
+}
+
+/* ==========================================================================
+   MODALES (APPLE iOS / macOS SHEET WITH BACKDROP BLUR)
+   ========================================================================== */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal.active {
+  display: flex;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: appleSpringScale 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-header h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-content {
+  position: relative;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.modal-content img {
+  max-width: 100%;
+  max-height: 72vh;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+.modal-close {
+  position: absolute;
+  top: -36px;
+  right: 0;
+  background: rgba(142, 142, 147, 0.35);
+  color: white;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 0.9rem;
+  backdrop-filter: blur(10px);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+}
+
+/* ==========================================================================
+   TOASTS (APPLE DYNAMIC ISLAND PILL)
+   ========================================================================== */
+.toast-container {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  background: rgba(28, 28, 30, 0.92);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  font-size: 0.82rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: appleIslandDrop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+[data-theme="light"] .toast {
+  background: rgba(255, 255, 255, 0.95);
+  color: #000000;
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+}
+
+.toast.success { border-left: 3px solid var(--status-online); }
+.toast.info { border-left: 3px solid var(--accent-primary); }
+.toast.warn { border-left: 3px solid var(--status-warning); }
+.toast.error { border-left: 3px solid var(--status-danger); }
+
+@keyframes appleIslandDrop {
+  from { transform: translateY(-16px) scale(0.92); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.mobile-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 39;
+  backdrop-filter: blur(8px);
+}
+.mobile-backdrop.active {
+  display: block;
+}
+
+/* ==========================================================================
+   RESPONSIVE DESIGN (IPHONE / IPAD / MAC)
+   ========================================================================== */
+@media (max-width: 768px) {
+  #chatScreen {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .app-header {
+    height: 52px;
+    padding: 0 12px;
+    border-radius: var(--radius-lg);
+  }
+
+  .chat-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 280px;
+    z-index: 40;
+    background: var(--bg-surface-elevated);
+    border-right: 1px solid var(--border-subtle);
+    border-radius: 0;
+    transform: translateX(-100%);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 12px 0 35px rgba(0, 0, 0, 0.55);
+  }
+
+  .chat-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .message-bubble {
+    max-width: 86%;
+  }
+
+  .photo-preview {
+    max-width: 100%;
+  }
+
+  .chat-input-bar {
+    padding: 6px 10px;
+  }
+
+  .lobby-card, .auth-card {
+    padding: 26px 20px;
+    border-radius: var(--radius-lg);
+  }
+}
