@@ -2,7 +2,10 @@
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
   <title>Messagerie Sécurisée - Salons Privés</title>
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -168,6 +171,7 @@
             <button id="openNewRoomModalBtn" class="btn-secondary btn-sm btn-block">
               <span>➕ Nouveau Salon</span>
             </button>
+            <button id="closeSidebarBtn" class="btn-icon mobile-sidebar-close" title="Fermer le volet">✕</button>
           </div>
 
           <!-- MES CONVERSATIONS -->

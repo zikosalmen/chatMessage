@@ -1152,12 +1152,29 @@ function scrollToBottom() {
 // ============================================================
 // 11. MENU MOBILE
 // ============================================================
+const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+
 function setMobileMenu(open) {
-  if (open) { chatSidebar.classList.add('open'); mobileBackdrop.classList.add('active'); }
-  else { chatSidebar.classList.remove('open'); mobileBackdrop.classList.remove('active'); }
+  if (open) {
+    chatSidebar.classList.add('open');
+    mobileBackdrop.classList.add('active');
+    document.body.classList.add('menu-open');
+  } else {
+    chatSidebar.classList.remove('open');
+    mobileBackdrop.classList.remove('active');
+    document.body.classList.remove('menu-open');
+  }
 }
-mobileMenuToggleBtn.addEventListener('click', () => setMobileMenu(!chatSidebar.classList.contains('open')));
-mobileBackdrop.addEventListener('click', () => setMobileMenu(false));
+
+if (mobileMenuToggleBtn) {
+  mobileMenuToggleBtn.addEventListener('click', () => setMobileMenu(!chatSidebar.classList.contains('open')));
+}
+if (mobileBackdrop) {
+  mobileBackdrop.addEventListener('click', () => setMobileMenu(false));
+}
+if (closeSidebarBtn) {
+  closeSidebarBtn.addEventListener('click', () => setMobileMenu(false));
+}
 
 // ============================================================
 // 12. MODALE D'AJOUT DE SALON (BOUTONS '+' EN EN-TÊTE ET SIDEBAR)
