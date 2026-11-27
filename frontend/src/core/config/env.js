@@ -24,14 +24,23 @@ function resolveWsUrl() {
   return `ws://${win.location.hostname || 'localhost'}:8887`;
 }
 
+function getSupabaseKey() {
+  try {
+    const local = localStorage.getItem('chat_supabase_anon_key');
+    if (local && local.trim()) return local.trim();
+  } catch (_) {}
+
+  return (typeof __SUPABASE_KEY__ !== 'undefined' && __SUPABASE_KEY__)
+    ? __SUPABASE_KEY__
+    : (metaEnv.VITE_SUPABASE_ANON_KEY || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms');
+}
+
 export const env = {
   supabaseUrl: (typeof __SUPABASE_URL__ !== 'undefined' && __SUPABASE_URL__)
     ? __SUPABASE_URL__
     : (metaEnv.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co'),
 
-  supabaseKey: (typeof __SUPABASE_KEY__ !== 'undefined' && __SUPABASE_KEY__)
-    ? __SUPABASE_KEY__
-    : (metaEnv.VITE_SUPABASE_ANON_KEY || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms'),
+  supabaseKey: getSupabaseKey(),
 
   wsUrl: resolveWsUrl()
 };

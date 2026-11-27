@@ -650,7 +650,7 @@ networkService.onMessage(async (packet) => {
       if (state.rooms[code]) {
         const exists = state.rooms[code].messages.some(m =>
           (m.timestamp && Math.abs(m.timestamp - displayPacket.timestamp) < 2000 && m.sender === displayPacket.sender) ||
-          (m.sender === displayPacket.sender && m.text === displayPacket.text)
+          (m.sender === displayPacket.sender && m.text === displayPacket.text && Math.abs((m.timestamp || 0) - (displayPacket.timestamp || 0)) < 3000)
         );
         if (!exists) {
           state.rooms[code].messages.push(displayPacket);
@@ -850,12 +850,26 @@ sendMessageForm.addEventListener('submit', async (e) => {
   if (!text || !state.activeRoomCode || !state.currentUser) return;
   messageInput.value = '';
 
-  await sendMessageUseCase.execute(
+  const packet = await sendMessageUseCase.execute(
     state.activeRoomCode,
     state.currentUser.username,
     text,
     state.currentUser.id
   );
+
+  // Rendu optimiste immédiat : affichage direct pour l'expéditeur sans attendre de rafraîchissement
+  if (packet) {
+    const code = state.activeRoomCode;
+    if (state.rooms[code]) {
+      const exists = state.rooms[code].messages.some(m =>
+        m.timestamp === packet.timestamp && m.sender === packet.sender
+      );
+      if (!exists) {
+        state.rooms[code].messages.push(packet);
+        appendChatMessage(packet);
+      }
+    }
+  }
 });
 
 // ============================================================
@@ -866,7 +880,7 @@ photoInput.addEventListener('change', async (e) => {
   if (e.target.files.length > 0 && state.activeRoomCode && state.currentUser) {
     showProgressBar(true, 'Préparation de la photo...');
     try {
-      await sendAttachmentUseCase.execute(
+      const packet = await sendAttachmentUseCase.execute(
         state.activeRoomCode,
         state.currentUser.username,
         e.target.files[0],
@@ -874,6 +888,19 @@ photoInput.addEventListener('change', async (e) => {
         (percent, status) => updateProgressBar(percent, status),
         state.currentUser.id
       );
+      // Rendu optimiste immédiat pour la photo
+      if (packet) {
+        const code = state.activeRoomCode;
+        if (state.rooms[code]) {
+          const exists = state.rooms[code].messages.some(m =>
+            m.timestamp === packet.timestamp && m.sender === packet.sender
+          );
+          if (!exists) {
+            state.rooms[code].messages.push(packet);
+            appendPhotoMessage(packet);
+          }
+        }
+      }
     } catch {
       showToast("Erreur lors de l'envoi de la photo", 'error');
     } finally {
@@ -888,7 +915,7 @@ fileInput.addEventListener('change', async (e) => {
   if (e.target.files.length > 0 && state.activeRoomCode && state.currentUser) {
     showProgressBar(true, 'Préparation du fichier...');
     try {
-      await sendAttachmentUseCase.execute(
+      const packet = await sendAttachmentUseCase.execute(
         state.activeRoomCode,
         state.currentUser.username,
         e.target.files[0],
@@ -896,6 +923,19 @@ fileInput.addEventListener('change', async (e) => {
         (percent, status) => updateProgressBar(percent, status),
         state.currentUser.id
       );
+      // Rendu optimiste immédiat pour le fichier
+      if (packet) {
+        const code = state.activeRoomCode;
+        if (state.rooms[code]) {
+          const exists = state.rooms[code].messages.some(m =>
+            m.timestamp === packet.timestamp && m.sender === packet.sender
+          );
+          if (!exists) {
+            state.rooms[code].messages.push(packet);
+            appendFileMessage(packet);
+          }
+        }
+      }
     } catch {
       showToast("Erreur lors de l'envoi du fichier", 'error');
     } finally {
@@ -1219,6 +1259,42 @@ copyRoomCodeBtn.addEventListener('click', () => {
   }
 });
 
+// ============================================================
+// 13. MODALE CONFIGURATION SUPABASE CLOUD
+// ============================================================
+const supabaseKeyBtn         = document.getElementById('supabaseKeyBtn');
+const supabaseModal          = document.getElementById('supabaseModal');
+const closeSupabaseModalBtn  = document.getElementById('closeSupabaseModalBtn');
+const saveSupabaseKeyBtn     = document.getElementById('saveSupabaseKeyBtn');
+const supabaseAnonKeyInput   = document.getElementById('supabaseAnonKeyInput');
+
+if (supabaseKeyBtn) {
+  supabaseKeyBtn.addEventListener('click', () => {
+    const existing = localStorage.getItem('chat_supabase_anon_key') || (env.supabaseKey && !env.supabaseKey.startsWith('sb_secret_') ? env.supabaseKey : '');
+    if (supabaseAnonKeyInput) supabaseAnonKeyInput.value = existing;
+    if (supabaseModal) supabaseModal.classList.add('active');
+  });
+}
+if (closeSupabaseModalBtn) {
+  closeSupabaseModalBtn.addEventListener('click', () => supabaseModal.classList.remove('active'));
+}
+if (saveSupabaseKeyBtn) {
+  saveSupabaseKeyBtn.addEventListener('click', () => {
+    const val = supabaseAnonKeyInput.value.trim();
+    if (!val) {
+      showToast('Veuillez entrer une clé valide', 'warn');
+      return;
+    }
+    if (val.startsWith('sb_secret_')) {
+      showToast('Attention : vous avez collé une clé secrète. Utilisez la clé "anon" (eyJ...)', 'error');
+      return;
+    }
+    localStorage.setItem('chat_supabase_anon_key', val);
+    showToast('Clé enregistrée ! Synchronisation activée...', 'success');
+    setTimeout(() => window.location.reload(), 600);
+  });
+}
+
 leaveAppBtn.addEventListener('click', () => {
   if (confirm('Voulez-vous vous déconnecter ?')) {
     if (state.currentUser) {
@@ -1333,3 +1409,16 @@ document.addEventListener('click', (e) => {
 });
 
 initTheme();
+
+// ============================================================
+// 17. SYNCHRONISATION CONTINUE CLOUD (POLLING SUPABASE MULTI-APPAREILS)
+// ============================================================
+// Si WebSocket est hors-ligne ou sur Vercel, ce polling synchronise
+// automatiquement les messages échangés entre le téléphone et le PC.
+setInterval(async () => {
+  if (state.activeRoomCode && state.currentUser) {
+    try {
+      await loadRoomHistoryFromSupabase(state.activeRoomCode);
+    } catch (_) {}
+  }
+}, 3500);

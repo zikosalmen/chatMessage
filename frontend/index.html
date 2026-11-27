@@ -155,6 +155,7 @@
             <span id="memberCountText">1 participant</span>
           </div>
 
+          <button type="button" id="supabaseKeyBtn" class="btn-icon" title="Synchronisation Cloud Supabase">☁️</button>
           <button type="button" class="btn-icon theme-toggle-btn" title="Basculer thème clair/sombre">🌓</button>
 
           <button id="leaveAppBtn" class="btn-ghost-danger btn-sm" title="Quitter la discussion">
@@ -290,6 +291,33 @@
         <div class="modal-footer">
           <span id="modalImageName">photo.jpg</span>
           <a id="modalDownloadLink" class="btn-primary btn-sm" download>Télécharger l'image</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODALE : CONFIGURATION CLE SUPABASE CLOUD -->
+    <div id="supabaseModal" class="modal">
+      <div class="modal-dialog glass-panel">
+        <div class="modal-header">
+          <h3>☁️ Synchronisation Supabase Cloud</h3>
+          <button id="closeSupabaseModalBtn" class="btn-icon">✕</button>
+        </div>
+        <div class="modal-body">
+          <p style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:14px;line-height:1.45;">
+            Pour synchroniser automatiquement vos messages entre votre <strong>ordinateur</strong> et votre <strong>téléphone</strong> sur le Cloud (Vercel), entrez votre clé publique <strong>anon</strong> ci-dessous.
+          </p>
+          <div class="form-group">
+            <label for="supabaseAnonKeyInput">Clé Publique "anon" (format JWT commençant par eyJ...)</label>
+            <input type="text" id="supabaseAnonKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." style="font-family: monospace; font-size: 0.85rem;" />
+            <small class="help-text">
+              Disponible sur : <a href="https://supabase.com/dashboard/project/zcfnwbaxmxrfbwdjsjde/settings/api" target="_blank" rel="noopener noreferrer" style="color:var(--accent-primary);text-decoration:underline;">Supabase Dashboard > Settings > API > anon public</a>
+            </small>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:16px;">
+            <button type="button" id="saveSupabaseKeyBtn" class="btn-primary btn-block">
+              Enregistrer et synchroniser
+            </button>
+          </div>
         </div>
       </div>
     </div>

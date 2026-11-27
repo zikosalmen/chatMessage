@@ -3,9 +3,9 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.reparti.projet</groupId>
   <artifactId>projet-backend</artifactId>
-  <name>projet-backend</name>
+  <name>CryptoChat Backend</name>
   <version>1.0.0</version>
-  <description>Serveur reparti multithreade avec gestion de salons par code, WebSocket et validation d'integrite</description>
+  <description>CryptoChat - Serveur reparti multithreade avec gestion de salons par code, WebSocket et validation d'integrite</description>
   <build>
     <plugins>
       <plugin>

@@ -16,17 +16,24 @@ import { RegisteredUsersCache, UserRoomsCache, RoomMessagesCache } from '../../c
 export class UserRepository {
   constructor() {
     this._client = null;
+    this._warned = false;
   }
 
   get client() {
-    if (!this._client && env.supabaseUrl && env.supabaseKey) {
-      if (typeof window !== 'undefined' && env.supabaseKey.startsWith('sb_secret_')) {
+    if (this._client) return this._client;
+    const key = env.supabaseKey;
+    if (!key || key.startsWith('sb_secret_')) {
+      if (typeof window !== 'undefined' && !this._warned) {
+        this._warned = true;
         console.warn(
-          '%c⚠️ [SUPABASE CONFIG] La clé configurée est une clé secrète ("sb_secret_..."). Supabase bloque les clés secrètes dans les navigateurs (Erreur 401 Unauthorized).\nPour activer la synchronisation Supabase dans le navigateur, utilisez la clé "anon" / "public" (qui commence par "eyJ..." ou "sb_publishable_") depuis votre tableau de bord Supabase : Settings > API.',
+          '%c⚠️ [CryptoChat] Clé Supabase "anon" publique requise pour la synchronisation Cloud (clé secrète sb_secret_ ignorée dans le navigateur pour éviter l\'erreur 401).\nPour synchroniser entre téléphone et PC, collez votre clé anon avec window.setSupabaseAnonKey("eyJ...") ou via le bouton ☁️ en en-tête.',
           'background: #451a03; color: #fef08a; font-weight: bold; font-size: 11px; padding: 6px 10px; border-radius: 4px; border-left: 4px solid #f59e0b;'
         );
       }
-      this._client = createClient(env.supabaseUrl, env.supabaseKey);
+      return null;
+    }
+    if (env.supabaseUrl) {
+      this._client = createClient(env.supabaseUrl, key);
     }
     return this._client;
   }
@@ -312,4 +319,16 @@ export class UserRepository {
       BrowserConsoleLogger.logSupabaseSync('SAVE ERROR (ignoré)', { error: err.message });
     }
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.setSupabaseAnonKey = function(key) {
+    if (!key || typeof key !== 'string') {
+      console.error('[CryptoChat] Clé invalide.');
+      return;
+    }
+    localStorage.setItem('chat_supabase_anon_key', key.trim());
+    console.log('%c🔑 [CryptoChat] Clé anon enregistrée avec succès ! Rechargement...', 'color: #10b981; font-weight: bold;');
+    window.location.reload();
+  };
 }
