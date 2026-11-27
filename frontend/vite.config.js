@@ -33,8 +33,16 @@ function loadProjectEnv() {
 }
 
 const customEnv = loadProjectEnv();
-const supabaseUrl = process.env.VITE_SUPABASE_URL || customEnv.supabase_url || customEnv.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
-const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || customEnv.supabase_secret_key || customEnv.VITE_SUPABASE_ANON_KEY || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms';
+const supabaseUrl = process.env.VITE_SUPABASE_URL || customEnv.VITE_SUPABASE_URL || customEnv.supabase_url || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
+
+// IMPORTANT : Ne jamais utiliser la clé secrète (sb_secret_...) comme valeur compilée.
+// La clé "anon" publique doit être définie dans :
+//   - Vercel Dashboard > Settings > Environment Variables > VITE_SUPABASE_ANON_KEY
+//   - ou frontend/.env local (ne jamais committer ce fichier)
+const rawKey = process.env.VITE_SUPABASE_ANON_KEY || customEnv.VITE_SUPABASE_ANON_KEY || '';
+// Si la clé brute est secrète, ne pas l'injecter (sera vide → l'UI demandera la clé à l'utilisateur)
+const supabaseKey = (rawKey && !rawKey.startsWith('sb_secret_')) ? rawKey : '';
+
 const wsUrl = process.env.VITE_WS_URL || customEnv.ws_url || customEnv.VITE_WS_URL || '';
 
 export default defineConfig({

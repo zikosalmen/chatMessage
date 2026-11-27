@@ -18,6 +18,7 @@ import { SessionCache, UserRoomsCache, RoomMessagesCache, RegisteredUsersCache, 
 import { BrowserConsoleLogger }     from './infrastructure/logging/BrowserConsoleLogger.js';
 import { WebSocketNetworkService }  from './infrastructure/network/WebSocketNetworkService.js';
 import { UserRepository }           from './infrastructure/supabase/UserRepository.js';
+import { SupabaseRealtimeService }  from './infrastructure/supabase/SupabaseRealtimeService.js';
 import { MessageEncryptor }         from './infrastructure/crypto/MessageEncryptor.js';
 import { SendMessageUseCase }       from './application/useCases/SendMessageUseCase.js';
 import { SendAttachmentUseCase }    from './application/useCases/SendAttachmentUseCase.js';
@@ -39,6 +40,7 @@ console.log('%cEnvironnement chargé :', 'color: #94a3b8; font-weight: bold;', {
 // --- Services singleton ---
 const networkService        = new WebSocketNetworkService();
 const userRepository        = new UserRepository();
+const realtimeService       = new SupabaseRealtimeService();
 const sendMessageUseCase    = new SendMessageUseCase(networkService, userRepository);
 const sendAttachmentUseCase = new SendAttachmentUseCase(networkService, userRepository);
 const joinRoomUseCase       = new JoinRoomUseCase(networkService);
@@ -589,6 +591,9 @@ networkService.onMessage(async (packet) => {
       // Charger l'historique Supabase pour ce salon
       loadRoomHistoryFromSupabase(code);
 
+      // S'abonner aux nouveaux messages en temps réel via Supabase Realtime
+      subscribeRoomRealtime(code);
+
       renderRoomsList();
       await renderActiveRoom();
       break;
@@ -1092,6 +1097,8 @@ function closeRoom(code) {
     // le retrouve immédiatement lors de ses prochaines reconnexions
   }
   delete state.rooms[code];
+  // Se désabonner du Realtime pour ce salon
+  realtimeService.unsubscribeFromRoom(code);
   showToast(`Salon ${code} fermé pour cette session`, 'info');
   const remaining = Object.keys(state.rooms);
   if (remaining.length > 0) switchActiveRoom(remaining[0]);
@@ -1342,6 +1349,7 @@ leaveAppBtn.addEventListener('click', async () => {
       });
     }
     networkService.close();
+    realtimeService.destroy(); // Fermer tous les canaux Supabase Realtime
     SessionCache.clear();
     state.currentUser = null;
     state.rooms = {};
@@ -1520,14 +1528,126 @@ document.addEventListener('click', (e) => {
 initTheme();
 
 // ============================================================
-// 17. SYNCHRONISATION CONTINUE CLOUD (POLLING SUPABASE MULTI-APPAREILS)
+// 17. SYNCHRONISATION TEMPS RÉEL MULTI-APPAREILS (SUPABASE REALTIME + POLLING FALLBACK)
 // ============================================================
-// Si WebSocket est hors-ligne ou sur Vercel, ce polling synchronise
-// automatiquement les messages échangés entre le téléphone et le PC.
+
+/**
+ * S'abonne au canal Supabase Realtime d'un salon.
+ * Chaque INSERT dans la table "messages" pour ce salon est reçu en push (0 délai).
+ * Fonctionne même entre deux réseaux différents (mobile / PC) car Supabase gère le WebSocket.
+ */
+function subscribeRoomRealtime(roomCode) {
+  if (!realtimeService.isAvailable) {
+    console.info('[REALTIME] Non disponible — le polling Supabase sera utilisé comme fallback.');
+    return;
+  }
+  const cleanCode = (roomCode || '').trim().toUpperCase();
+  realtimeService.subscribeToRoom(cleanCode, async (row) => {
+    // Ignorer les messages que j'ai moi-même envoyés (déjà rendus de façon optimiste)
+    if (state.currentUser && row.sender_username === state.currentUser.username) return;
+
+    const rowTimestamp = new Date(row.created_at).getTime();
+    const room = state.rooms[cleanCode];
+    if (!room) return;
+
+    // Anti-doublon
+    const isDuplicate = room.messages.some(m =>
+      (m.sender === row.sender_username && m.text && m.text === row.content) ||
+      (m.sender === row.sender_username && m.fileName && m.fileName === row.file_name) ||
+      (m.timestamp && Math.abs(m.timestamp - rowTimestamp) < 2000 && m.sender === row.sender_username)
+    );
+    if (isDuplicate) return;
+
+    const isJoin  = row.type === 'USER_JOINED';
+    const isLeave = row.type === 'USER_LEFT';
+    const isPhoto = row.type === 'PHOTO_MESSAGE' || (row.content && row.content.startsWith('data:image/'));
+    const isFile  = row.type === 'FILE_MESSAGE'  || (!isPhoto && !isJoin && !isLeave && row.content && row.content.startsWith('data:'));
+
+    let packet;
+    if (isJoin || isLeave) {
+      packet = {
+        type: row.type,
+        roomCode: cleanCode,
+        sender: row.sender_username || 'Système',
+        text: row.content || (isJoin
+          ? `${row.sender_username} a rejoint la discussion.`
+          : `${row.sender_username} a quitté la discussion.`),
+        timestamp: rowTimestamp,
+        fromHistory: true
+      };
+    } else if (isPhoto) {
+      packet = {
+        type: 'PHOTO_MESSAGE',
+        roomCode: cleanCode,
+        sender: row.sender_username || 'Participant',
+        fileName: row.file_name || 'photo.jpg',
+        fileSize: row.file_size || 0,
+        fileType: row.file_type || 'image/jpeg',
+        data: row.content,
+        timestamp: rowTimestamp,
+        fromHistory: false
+      };
+    } else if (isFile) {
+      packet = {
+        type: 'FILE_MESSAGE',
+        roomCode: cleanCode,
+        sender: row.sender_username || 'Participant',
+        fileName: row.file_name || 'fichier.bin',
+        fileSize: row.file_size || 0,
+        fileType: row.file_type || 'application/octet-stream',
+        data: row.content,
+        timestamp: rowTimestamp,
+        fromHistory: false
+      };
+    } else {
+      // Message texte — déchiffrement si nécessaire
+      let displayText = row.content || '';
+      if (MessageEncryptor.looksEncrypted(displayText)) {
+        try {
+          const dec = await MessageEncryptor.decrypt(displayText, cleanCode);
+          displayText = (dec && !MessageEncryptor.looksEncrypted(dec)) ? dec : '🔒 Message sécurisé';
+        } catch (_) {
+          displayText = '🔒 Message sécurisé';
+        }
+      }
+      packet = {
+        type: 'CHAT_MESSAGE',
+        roomCode: cleanCode,
+        sender: row.sender_username || 'Participant',
+        text: displayText,
+        timestamp: rowTimestamp,
+        fromHistory: false
+      };
+    }
+
+    // Ajouter dans l'état et afficher
+    room.messages.push(packet);
+    RoomMessagesCache.saveMessage(cleanCode, packet);
+
+    if (state.activeRoomCode === cleanCode) {
+      if (packet.type === 'CHAT_MESSAGE') appendChatMessage(packet);
+      else if (packet.type === 'PHOTO_MESSAGE') appendPhotoMessage(packet);
+      else if (packet.type === 'FILE_MESSAGE') appendFileMessage(packet);
+      else if (isJoin || isLeave) {
+        room.messages = filterPresenceSequence(room.messages);
+        await renderActiveRoom();
+      }
+    } else {
+      // Salon en arrière-plan → badge et toast
+      room.unread = (room.unread || 0) + 1;
+      renderRoomsList();
+      showToast(`Nouveau message de ${packet.sender}`, 'info');
+    }
+  });
+}
+
+// Polling fallback : uniquement si Supabase Realtime n'est pas disponible (clé manquante)
+// Fréquence plus rapide : 2.5s pour compenser l'absence de push
 setInterval(async () => {
-  if (state.activeRoomCode && state.currentUser) {
+  if (!realtimeService.isAvailable && state.activeRoomCode && state.currentUser) {
     try {
       await loadRoomHistoryFromSupabase(state.activeRoomCode);
     } catch (_) {}
   }
-}, 3500);
+}, 2500);
+
