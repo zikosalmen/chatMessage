@@ -32,7 +32,7 @@ public class ProjetServerMain {
         ProjetWebSocketServer server = new ProjetWebSocketServer(port);
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            System.out.println("\n[SERVEUR] Arret du serveur en cours...");
+            System.out.println("\n[CryptoChat] Arret du serveur en cours...");
             try {
                 server.stop();
             } catch (Exception ignored) {}
@@ -41,7 +41,7 @@ public class ProjetServerMain {
         try {
             server.start();
         } catch (Exception e) {
-            System.err.println("[SERVEUR] Erreur fatale au demarrage : " + e.getMessage());
+            System.err.println("[CryptoChat] Erreur fatale au demarrage : " + e.getMessage());
             e.printStackTrace();
             System.exit(1);
         }

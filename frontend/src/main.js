@@ -1,5 +1,5 @@
 /**
- * Point d'entrée principal — Clean Architecture complète.
+ * CryptoChat — Point d'entrée principal (Clean Architecture + AES-GCM + Supabase)
  *
  * Couches :
  *   Infrastructure : WebSocket (TP1-TCP), Supabase, Crypto (AES-GCM), Logger
@@ -27,7 +27,7 @@ import { JoinRoomUseCase }          from './application/useCases/JoinRoomUseCase
 // INITIALISATION — Bannière de démarrage dans la console
 // ============================================================
 console.log(
-  '%c🚀 [CHAT RÉPARTI LSI3] Démarrage — Clean Architecture + AES-GCM + Supabase',
+  '%c🚀 [CryptoChat] Démarrage — Clean Architecture + AES-GCM + Supabase',
   'background: #0f172a; color: #38bdf8; font-weight: bold; font-size: 13px; padding: 5px 10px; border-radius: 6px;'
 );
 console.log('%cEnvironnement chargé :', 'color: #94a3b8; font-weight: bold;', {

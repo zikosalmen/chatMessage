@@ -1,5 +1,5 @@
 -- ====================================================================
--- SCHEMA DE BASE DE DONNEES SUPABASE — APPLICATION CHAT REPARTI LSI3
+-- SCHEMA DE BASE DE DONNEES SUPABASE — APPLICATION CryptoChat
 -- À exécuter dans le Supabase SQL Editor :
 -- https://supabase.com/dashboard/project/zcfnwbaxmxrfbwdjsjde/sql
 -- ====================================================================

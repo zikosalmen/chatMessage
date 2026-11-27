@@ -6,7 +6,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: chat-reparti-backend
+    container_name: cryptochat-backend
     ports:
       - "8887:8887"
     environment:
@@ -18,7 +18,7 @@ services:
   # Client Frontend Web (Optionnel si hébergé sur Vercel/Netlify)
   chat-frontend:
     image: node:20-alpine
-    container_name: chat-reparti-frontend
+    container_name: cryptochat-frontend
     working_dir: /app
     volumes:
       - ./frontend:/app

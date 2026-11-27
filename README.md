@@ -1,4 +1,4 @@
-# Application de Messagerie Instantanée Répartie (Production Ready)
+# CryptoChat — Messagerie Instantanée Répartie & Chiffrée (Production Ready)
 
 > **Plateforme Professionnelle Multi-Salons, Chiffrée de Bout en Bout & Déployable en Ligne**  
 > Frontend Vite.js Moderne • Backend Java WebSocket Distribué • Chiffrement AES-GCM • Supabase Cloud • Clean Architecture

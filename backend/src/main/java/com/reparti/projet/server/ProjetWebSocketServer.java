@@ -32,9 +32,9 @@ public class ProjetWebSocketServer extends WebSocketServer {
     @Override
     public void onStart() {
         System.out.println("==================================================================");
-        System.out.println(" [SERVEUR PROJET] Demarre sur ws://0.0.0.0:" + getPort());
-        System.out.println(" [SERVEUR PROJET] Salons multiples par client actif");
-        System.out.println(" [SERVEUR PROJET] Repertoire de stockage : " + storageDir.getAbsolutePath());
+        System.out.println(" [CryptoChat SERVEUR] Demarre sur ws://0.0.0.0:" + getPort());
+        System.out.println(" [CryptoChat SERVEUR] Salons multiples par client actif");
+        System.out.println(" [CryptoChat SERVEUR] Repertoire de stockage : " + storageDir.getAbsolutePath());
         System.out.println("==================================================================");
     }
 
