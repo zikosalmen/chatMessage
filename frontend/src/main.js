@@ -375,10 +375,20 @@ attachCodeAutoFormatter(roomCodeInput);
 attachCodeAutoFormatter(modalRoomCodeInput);
 
 if (logoutLobbyBtn) {
-  logoutLobbyBtn.addEventListener('click', () => {
-    SessionCache.clear();
-    state.currentUser = null;
-    showAuth('login');
+  logoutLobbyBtn.addEventListener('click', async () => {
+    const confirmed = await showConfirmDialog({
+      title: 'Changer de compte',
+      message: 'Voulez-vous vous déconnecter pour changer d\'utilisateur ?',
+      confirmText: 'Déconnexion',
+      cancelText: 'Annuler',
+      isDestructive: false,
+      icon: '👋'
+    });
+    if (confirmed) {
+      SessionCache.clear();
+      state.currentUser = null;
+      showAuth('login');
+    }
   });
 }
 
@@ -969,9 +979,17 @@ function renderRoomsList() {
       switchActiveRoom(code);
       setMobileMenu(false);
     });
-    li.querySelector('.btn-room-del').addEventListener('click', (e) => {
+    li.querySelector('.btn-room-del').addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (confirm(`Quitter le salon ${code} ?`)) closeRoom(code);
+      const confirmed = await showConfirmDialog({
+        title: `Quitter le salon ${code} ?`,
+        message: `Voulez-vous vraiment fermer le salon ${code} ? Vous pourrez le rejoindre à nouveau avec son code d'invitation.`,
+        confirmText: 'Quitter',
+        cancelText: 'Annuler',
+        isDestructive: true,
+        icon: '🚪'
+      });
+      if (confirmed) closeRoom(code);
     });
     roomsListEl.appendChild(li);
   });
@@ -1295,8 +1313,16 @@ if (saveSupabaseKeyBtn) {
   });
 }
 
-leaveAppBtn.addEventListener('click', () => {
-  if (confirm('Voulez-vous vous déconnecter ?')) {
+leaveAppBtn.addEventListener('click', async () => {
+  const confirmed = await showConfirmDialog({
+    title: 'Déconnexion',
+    message: 'Voulez-vous vraiment vous déconnecter de CryptoChat ? Vos salons resteront mémorisés pour votre prochaine visite.',
+    confirmText: 'Se déconnecter',
+    cancelText: 'Rester connecté',
+    isDestructive: true,
+    icon: '🔒'
+  });
+  if (confirmed) {
     if (state.currentUser) {
       const username = state.currentUser.username;
       const codes = Object.keys(state.rooms);
@@ -1323,6 +1349,89 @@ leaveAppBtn.addEventListener('click', () => {
     showAuth('login');
   }
 });
+
+// ============================================================
+// 13. BOÎTE DE DIALOGUE DE CONFIRMATION MODERNE STYLE APPLE
+// ============================================================
+/**
+ * Affiche une boîte de dialogue de confirmation moderne style Apple (Glassmorphism)
+ * Remplace window.confirm() avec animation dynamique et gestion tactile native.
+ * @param {Object} options
+ * @param {string} options.title - Titre du dialogue
+ * @param {string} options.message - Message explicatif
+ * @param {string} [options.confirmText='Confirmer'] - Texte du bouton d'action
+ * @param {string} [options.cancelText='Annuler'] - Texte du bouton d'annulation
+ * @param {boolean} [options.isDestructive=false] - Si true, style bouton rouge vif
+ * @param {string} [options.icon='⚠️'] - Icône ou emoji d'en-tête
+ * @returns {Promise<boolean>}
+ */
+function showConfirmDialog({
+  title = 'Confirmation',
+  message = 'Voulez-vous continuer ?',
+  confirmText = 'Confirmer',
+  cancelText = 'Annuler',
+  isDestructive = false,
+  icon = '⚠️'
+} = {}) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('confirmDialogModal');
+    const titleEl = document.getElementById('confirmDialogTitle');
+    const msgEl = document.getElementById('confirmDialogMessage');
+    const iconEl = document.getElementById('confirmDialogIcon');
+    const confirmBtn = document.getElementById('confirmDialogConfirmBtn');
+    const cancelBtn = document.getElementById('confirmDialogCancelBtn');
+
+    if (!modal || !confirmBtn || !cancelBtn) {
+      resolve(window.confirm(`${title}\n\n${message}`));
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (iconEl) {
+      iconEl.textContent = icon;
+      iconEl.className = `confirm-dialog-icon ${isDestructive ? '' : 'info'}`;
+    }
+    confirmBtn.textContent = confirmText;
+    confirmBtn.className = `btn-dialog-confirm ${isDestructive ? 'destructive' : ''}`;
+    cancelBtn.textContent = cancelText;
+
+    modal.classList.add('active');
+
+    let resolved = false;
+    function cleanup(result) {
+      if (resolved) return;
+      resolved = true;
+      modal.classList.remove('active');
+      confirmBtn.removeEventListener('click', onConfirm);
+      cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    }
+
+    function onConfirm(e) {
+      e?.stopPropagation();
+      cleanup(true);
+    }
+    function onCancel(e) {
+      e?.stopPropagation();
+      cleanup(false);
+    }
+    function onBackdrop(e) {
+      if (e.target === modal) cleanup(false);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') cleanup(false);
+      else if (e.key === 'Enter') cleanup(true);
+    }
+
+    confirmBtn.addEventListener('click', onConfirm);
+    cancelBtn.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
 
 function returnToLobby() {
   state.rooms = {};
