@@ -106,9 +106,47 @@ export const RegisteredUsersCache = {
 export const UserRoomsCache = {
   GLOBAL_KEY: 'chat_global_all_rooms',
 
+  getRemovedRooms(userIdentifier) {
+    if (!userIdentifier) return new Set();
+    const idKey = String(userIdentifier).trim().toLowerCase();
+    try {
+      const raw = localStorage.getItem(`chat_removed_rooms_${idKey}`);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.map(r => r.trim().toUpperCase()));
+      }
+    } catch (_) {}
+    return new Set();
+  },
+
+  addRemovedRoom(userIdentifier, roomCode) {
+    if (!userIdentifier || !roomCode) return;
+    const idKey = String(userIdentifier).trim().toLowerCase();
+    const cleanCode = roomCode.trim().toUpperCase();
+    const set = this.getRemovedRooms(idKey);
+    set.add(cleanCode);
+    try {
+      localStorage.setItem(`chat_removed_rooms_${idKey}`, JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  },
+
+  clearRemovedRoom(userIdentifier, roomCode) {
+    if (!userIdentifier || !roomCode) return;
+    const idKey = String(userIdentifier).trim().toLowerCase();
+    const cleanCode = roomCode.trim().toUpperCase();
+    const set = this.getRemovedRooms(idKey);
+    if (set.has(cleanCode)) {
+      set.delete(cleanCode);
+      try {
+        localStorage.setItem(`chat_removed_rooms_${idKey}`, JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+  },
+
   getRooms(userIdentifier) {
     if (!userIdentifier) return [];
     const idKey = String(userIdentifier).trim().toLowerCase();
+    const removedSet = this.getRemovedRooms(idKey);
     const roomsSet = new Set();
 
     // 1. Recherche par identifiant direct (chat_user_rooms_<user>)
@@ -117,7 +155,10 @@ export const UserRoomsCache = {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          parsed.forEach(r => { if (r) roomsSet.add(r.trim().toUpperCase()); });
+          parsed.forEach(r => {
+            const code = r ? r.trim().toUpperCase() : '';
+            if (code && !removedSet.has(code)) roomsSet.add(code);
+          });
         }
       }
     } catch (_) {}
@@ -126,48 +167,12 @@ export const UserRoomsCache = {
     try {
       const u = RegisteredUsersCache.get(idKey);
       if (u && Array.isArray(u.rooms)) {
-        u.rooms.forEach(r => { if (r) roomsSet.add(r.trim().toUpperCase()); });
+        u.rooms.forEach(r => {
+          const code = r ? r.trim().toUpperCase() : '';
+          if (code && !removedSet.has(code)) roomsSet.add(code);
+        });
       }
     } catch (_) {}
-
-    // 3. Recherche du dernier salon actif mémorisé pour cet utilisateur
-    try {
-      const lastActive = localStorage.getItem(`chat_last_active_room_${idKey}`);
-      if (lastActive) roomsSet.add(lastActive.trim().toUpperCase());
-    } catch (_) {}
-
-    // 4. Scanner le localStorage pour découvrir tout salon où l'utilisateur a des messages
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('chat_messages_')) {
-          const roomCode = key.replace('chat_messages_', '').trim().toUpperCase();
-          const msgsRaw = localStorage.getItem(key);
-          if (msgsRaw) {
-            const msgs = JSON.parse(msgsRaw);
-            if (Array.isArray(msgs)) {
-              const userInRoom = msgs.some(m => m && m.sender && m.sender.toLowerCase() === idKey);
-              if (userInRoom || roomsSet.size === 0) {
-                roomsSet.add(roomCode);
-              }
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    // 5. Si l'utilisateur n'a toujours rien, vérifier le catalogue global des salons locaux
-    if (roomsSet.size === 0) {
-      try {
-        const globalRaw = localStorage.getItem(this.GLOBAL_KEY);
-        if (globalRaw) {
-          const globalList = JSON.parse(globalRaw);
-          if (Array.isArray(globalList)) {
-            globalList.forEach(r => { if (r) roomsSet.add(r.trim().toUpperCase()); });
-          }
-        }
-      } catch (_) {}
-    }
 
     return Array.from(roomsSet);
   },
@@ -176,6 +181,10 @@ export const UserRoomsCache = {
     if (!userIdentifier || !roomCode) return;
     const idKey = String(userIdentifier).trim().toLowerCase();
     const cleanCode = roomCode.trim().toUpperCase();
+
+    // Réinitialiser le marquage "retiré" si l'utilisateur rejoint à nouveau volontairement
+    this.clearRemovedRoom(idKey, cleanCode);
+
     const rooms = this.getRooms(idKey);
     if (!rooms.includes(cleanCode)) {
       rooms.push(cleanCode);
@@ -208,14 +217,33 @@ export const UserRoomsCache = {
     if (!userIdentifier || !roomCode) return;
     const idKey = String(userIdentifier).trim().toLowerCase();
     const cleanCode = roomCode.trim().toUpperCase();
+
+    // 1. Marquer ce salon comme retiré (anti-résurrection au refresh)
+    this.addRemovedRoom(idKey, cleanCode);
+
+    // 2. Mettre à jour chat_user_rooms_<user>
     const rooms = this.getRooms(idKey).filter(c => c !== cleanCode);
     try {
       localStorage.setItem(`chat_user_rooms_${idKey}`, JSON.stringify(rooms));
+
+      // 3. Mettre à jour dans le profil utilisateur
       const u = RegisteredUsersCache.get(idKey);
       if (u) {
         u.rooms = rooms;
         RegisteredUsersCache.save(idKey, u);
       }
+
+      // 4. Nettoyer chat_last_active_room_<user> si c'était ce salon
+      const last = localStorage.getItem(`chat_last_active_room_${idKey}`);
+      if (last && last.trim().toUpperCase() === cleanCode) {
+        if (rooms.length > 0) {
+          localStorage.setItem(`chat_last_active_room_${idKey}`, rooms[0]);
+        } else {
+          localStorage.removeItem(`chat_last_active_room_${idKey}`);
+        }
+      }
+
+      console.log(`%c🚪 [SALONS] Salon ${cleanCode} supprimé pour ${idKey}`, 'color: #f87171;');
     } catch (_) {}
   }
 };

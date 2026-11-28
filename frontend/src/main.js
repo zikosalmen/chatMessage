@@ -1001,13 +1001,13 @@ function renderRoomsList() {
       e.stopPropagation();
       const confirmed = await showConfirmDialog({
         title: `Quitter le salon ${code} ?`,
-        message: `Voulez-vous vraiment fermer le salon ${code} ? Vous pourrez le rejoindre à nouveau avec son code d'invitation.`,
+        message: `Voulez-vous vraiment quitter définitivement le salon ${code} ? Vous pourrez le rejoindre à nouveau avec son code d'invitation.`,
         confirmText: 'Quitter',
         cancelText: 'Annuler',
         isDestructive: true,
         icon: '🚪'
       });
-      if (confirmed) closeRoom(code);
+      if (confirmed) await closeRoom(code);
     });
     roomsListEl.appendChild(li);
   });
@@ -1089,33 +1089,47 @@ function renderMembersList(members) {
   });
 }
 
-function closeRoom(code) {
+async function closeRoom(code) {
+  const cleanCode = (code || '').trim().toUpperCase();
   if (state.currentUser) {
     const username = state.currentUser.username;
-    // Envoyer LEAVE_ROOM via WebSocket
+    const userId = state.currentUser.id;
+
+    // 1. Envoyer LEAVE_ROOM via WebSocket si actif
     networkService.send({
       type: 'LEAVE_ROOM',
-      roomCode: code,
+      roomCode: cleanCode,
       sender: username
     });
-    // Enregistrer l'événement "quitter la discussion" dans Supabase et cache
-    recordSystemEvent(code, {
+
+    // 2. Enregistrer l'événement "quitter la discussion"
+    recordSystemEvent(cleanCode, {
       type: 'USER_LEFT',
-      roomCode: code,
+      roomCode: cleanCode,
       sender: username,
       text: `${username} a quitté la discussion.`,
       timestamp: Date.now()
     });
-    // NOTE : On conserve le salon dans UserRoomsCache pour que l'utilisateur
-    // le retrouve immédiatement lors de ses prochaines reconnexions
+
+    // 3. Supprimer DÉFINITIVEMENT le salon pour cet utilisateur (Local, Relais Cloud, Supabase)
+    await userRepository.deleteUserRoom(userId, username, cleanCode);
   }
-  delete state.rooms[code];
-  // Se désabonner du Realtime pour ce salon
-  realtimeService.unsubscribeFromRoom(code);
-  showToast(`Salon ${code} fermé pour cette session`, 'info');
+
+  // 4. Supprimer de l'état réactif
+  delete state.rooms[cleanCode];
+
+  // 5. Se désabonner du Realtime pour ce salon
+  realtimeService.unsubscribeFromRoom(cleanCode);
+
+  showToast(`Salon ${cleanCode} quitté`, 'info');
+
   const remaining = Object.keys(state.rooms);
-  if (remaining.length > 0) switchActiveRoom(remaining[0]);
-  else returnToLobby();
+  if (remaining.length > 0) {
+    await switchActiveRoom(remaining[0]);
+  } else {
+    returnToLobby();
+  }
+  renderRoomsList();
 }
 
 // ============================================================

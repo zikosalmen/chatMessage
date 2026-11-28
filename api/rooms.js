@@ -102,6 +102,42 @@ export default async function handler(req, res) {
     }
   }
 
+  // --- DELETE : Retirer l'association utilisateur <-> salon ---
+  if (req.method === 'DELETE') {
+    try {
+      let body = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body); } catch (_) {}
+      }
+      const username = ((body && body.username) || req.query.username || req.query.user || '').trim().toLowerCase();
+      const roomCode = ((body && (body.roomCode || body.room_code)) || req.query.room || req.query.room_code || '').trim().toUpperCase();
+
+      if (!username || !roomCode) {
+        return res.status(400).json({ error: 'Username et roomCode requis pour suppression' });
+      }
+
+      // Retirer du relais mémoire
+      if (globalThis._cryptoChatUserRooms.has(username)) {
+        globalThis._cryptoChatUserRooms.get(username).delete(roomCode);
+      }
+
+      // Supprimer dans Supabase
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/user_rooms?username=eq.${encodeURIComponent(username)}&room_code=eq.${encodeURIComponent(roomCode)}`, {
+          method: 'DELETE',
+          headers: {
+            'apikey': SUPABASE_SECRET,
+            'Authorization': `Bearer ${SUPABASE_SECRET}`
+          }
+        });
+      } catch (_) {}
+
+      return res.status(200).json({ success: true, removed: roomCode, username });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
   return res.status(405).json({ error: 'Non autorisé' });
 }
 

@@ -217,16 +217,55 @@ export class UserRepository {
   }
 
   /**
+   * Supprime définitivement l'association d'un utilisateur à un salon (Local + Relais Cloud + Supabase).
+   */
+  async deleteUserRoom(userId, username, roomCode) {
+    if (!roomCode || !username) return;
+    const cleanCode = roomCode.trim().toUpperCase();
+    const cleanUser = username.trim().toLowerCase();
+    const cleanId = userId ? String(userId).trim() : this.getDeterministicUserId(cleanUser);
+
+    // 1. Supprimer du cache local et marquer retiré
+    UserRoomsCache.removeRoom(cleanId, cleanCode);
+    UserRoomsCache.removeRoom(cleanUser, cleanCode);
+
+    // 2. Supprimer du Relais Cloud Vercel (/api/rooms)
+    try {
+      fetch('/api/rooms', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
+      }).catch(() => {});
+    } catch (_) {}
+
+    // 3. Supprimer de Supabase si connecté
+    if (this.client) {
+      try {
+        await this.client
+          .from('user_rooms')
+          .delete()
+          .match({ username: cleanUser, room_code: cleanCode });
+        BrowserConsoleLogger.logSupabaseSync('USER ROOM DELETED (Supabase)', { cleanUser, cleanCode });
+      } catch (_) {}
+    }
+  }
+
+  /**
    * Charge la liste des salons d'un utilisateur (Local + Cloud Relay + Supabase).
    * @param {string} userId   - Identifiant de l'utilisateur
    * @param {string} username - Nom de l'utilisateur
    * @returns {Promise<string[]>}
    */
   async getUserRoomCodes(userId, username) {
-    const cleanUser = username ? username.trim() : '';
+    const cleanUser = username ? username.trim().toLowerCase() : '';
     const cleanId = userId ? String(userId).trim() : (cleanUser ? this.getDeterministicUserId(cleanUser) : '');
 
-    // 1. Salons en cache local (recherche exhaustive)
+    // Salons retirés à exclure formellement (anti-résurrection)
+    const removedUser = UserRoomsCache.getRemovedRooms(cleanUser);
+    const removedId = cleanId ? UserRoomsCache.getRemovedRooms(cleanId) : new Set();
+    const isRemoved = (code) => removedUser.has(code) || removedId.has(code);
+
+    // 1. Salons en cache local
     const local1 = UserRoomsCache.getRooms(cleanId);
     const local2 = cleanUser ? UserRoomsCache.getRooms(cleanUser) : [];
     const localSet = new Set([...local1, ...local2]);
@@ -238,7 +277,10 @@ export class UserRepository {
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
-            list.forEach(c => localSet.add(c.trim().toUpperCase()));
+            list.forEach(c => {
+              const code = c ? c.trim().toUpperCase() : '';
+              if (code && !isRemoved(code)) localSet.add(code);
+            });
           }
         }
       }
@@ -246,7 +288,7 @@ export class UserRepository {
 
     // 3. Salons dans Supabase si connecté
     if (this.client) {
-      // A. Depuis la table user_rooms
+      // Depuis la table user_rooms uniquement (jamais depuis messages pour permettre de quitter un salon)
       try {
         if (cleanUser) {
           const { data: userRooms } = await this.client
@@ -255,33 +297,16 @@ export class UserRepository {
             .eq('username', cleanUser);
           if (userRooms && Array.isArray(userRooms)) {
             userRooms.forEach(r => {
-              if (r.room_code) localSet.add(r.room_code.trim().toUpperCase());
+              const code = r.room_code ? r.room_code.trim().toUpperCase() : '';
+              if (code && !isRemoved(code)) localSet.add(code);
             });
           }
         }
       } catch (_) {}
-
-      // B. Depuis la table messages
-      try {
-        let query = this.client.from('messages').select('room_code');
-        if (cleanUser && cleanId) {
-          query = query.or(`sender_username.eq.${cleanUser},sender_id.eq.${cleanId}`);
-        } else if (cleanUser) {
-          query = query.eq('sender_username', cleanUser);
-        } else if (cleanId) {
-          query = query.eq('sender_id', cleanId);
-        }
-        const { data, error } = await query.limit(100);
-        if (data && !error && Array.isArray(data)) {
-          data.forEach(d => {
-            if (d.room_code) localSet.add(d.room_code.trim().toUpperCase());
-          });
-        }
-      } catch (_) {}
     }
 
-    const result = Array.from(localSet);
-    // Persister dans le cache local pour garantie totale
+    const result = Array.from(localSet).filter(c => !isRemoved(c));
+    // Persister dans le cache local
     result.forEach(code => {
       if (cleanId) UserRoomsCache.addRoom(cleanId, code);
       if (cleanUser) UserRoomsCache.addRoom(cleanUser, code);
