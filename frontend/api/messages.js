@@ -206,29 +206,31 @@ export default async function handler(req, res) {
       roomList.push(messageObj);
       if (roomList.length > 250) roomList.shift();
 
-      // 2. Sauvegarde persistante dans Supabase en arrière-plan si disponible
-      try {
-        await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
-          method: 'POST',
-          headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'return=minimal'
-          },
-          body: JSON.stringify({
-            room_code: roomCode,
-            sender_id: senderId,
-            sender_username: sender,
-            content: rawContent,
-            type: type,
-            file_name: fileName,
-            file_size: fileSize,
-            file_type: fileType,
-            created_at: new Date(timestamp).toISOString()
-          })
-        });
-      } catch (_) {}
+      // 2. Sauvegarde persistante dans Supabase en arrière-plan SEULEMENT si pas déjà inséré directement par le client
+      if (!body.alreadyInDb) {
+        try {
+          await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
+            method: 'POST',
+            headers: {
+              'apikey': SUPABASE_SECRET,
+              'Authorization': `Bearer ${SUPABASE_SECRET}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'return=minimal'
+            },
+            body: JSON.stringify({
+              room_code: roomCode,
+              sender_id: senderId,
+              sender_username: sender,
+              content: rawContent,
+              type: type,
+              file_name: fileName,
+              file_size: fileSize,
+              file_type: fileType,
+              created_at: new Date(timestamp).toISOString()
+            })
+          });
+        } catch (_) {}
+      }
 
       return sendJson(res, 200, { success: true, message: messageObj });
 

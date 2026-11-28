@@ -429,21 +429,8 @@ export class UserRepository {
       timestamp: ts
     };
 
-    // 1. Toujours envoyer au relais cloud Vercel (/api/messages) — fonctionne sur tout réseau
-    try {
-      const res = await fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) {
-        console.warn(`[UserRepository] Réponse ${res.status} du relais /api/messages`);
-      }
-    } catch (err) {
-      console.warn('[UserRepository] Erreur envoi /api/messages:', err.message);
-    }
-
-    // 2. Persister également dans Supabase direct si le client est configuré
+    // 1. Persister dans Supabase direct si le client est configuré (ÉMISSION REALTIME UNIQUE)
+    let savedInDb = false;
     if (this.client) {
       try {
         const { error } = await this.client.from('messages').insert([{
@@ -460,11 +447,30 @@ export class UserRepository {
         if (error) {
           BrowserConsoleLogger.logSupabaseSync('MESSAGE SYNC (non critique / hors-ligne)', { message: error.message });
         } else {
+          savedInDb = true;
           BrowserConsoleLogger.logSupabaseSync('MESSAGE SAVED (Supabase)', { roomCode: cleanCode, senderUsername, type: payload.type });
         }
       } catch (err) {
         BrowserConsoleLogger.logSupabaseSync('SAVE ERROR (ignoré)', { error: err.message });
       }
+    }
+
+    // 2. Toujours envoyer au relais cloud Vercel (/api/messages)
+    // On passe alreadyInDb pour éviter une DEUXIÈME insertion dans Supabase par le serveur
+    try {
+      const res = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          alreadyInDb: savedInDb
+        })
+      });
+      if (!res.ok) {
+        console.warn(`[UserRepository] Réponse ${res.status} du relais /api/messages`);
+      }
+    } catch (err) {
+      console.warn('[UserRepository] Erreur envoi /api/messages:', err.message);
     }
   }
 }

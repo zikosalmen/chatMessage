@@ -56,37 +56,54 @@ const state = {
 };
 
 // ============================================================
-// ANTI-DUPLICATION GLOBALE — Set d'IDs par salon
-// Chaque message reçu (Realtime OU polling OU historique) est
-// enregistré ici AVANT d'être ajouté à room.messages.
-// Si la clé existe déjà → le message est ignoré, peu importe
-// le canal ou l'ordre d'arrivée des appels async.
+// ANTI-DUPLICATION GLOBALE MULTI-CANAUX (REALTIME / POLLING / HISTORIQUE / WEBSOCKET)
+// Double vérification :
+//   1. Clé ID Supabase (si identique)
+//   2. Empreinte expéditeur + contenu/texte + tranche temporelle (5s)
+// Empêche toute duplication même si deux UUIDs distincts ont été créés dans la base.
 // ============================================================
-const _seenMessages = new Map(); // roomCode → Set<string>
+const _seenMessageKeys = new Map(); // roomCode → Set<string>
 
-function _makeMessageKey(senderName, rowId, timestamp, text, fileName) {
-  // Priorité 1 : UUID Supabase (infaillible)
-  if (rowId) return `id:${rowId}`;
-  // Priorité 2 : expéditeur + texte (fenêtre 5 s pour absorber les délais réseau)
-  if (text && text.length > 0) return `txt:${senderName}:${text}`;
-  // Priorité 3 : expéditeur + fichier
-  if (fileName) return `file:${senderName}:${fileName}`;
-  // Priorité 4 : expéditeur + timestamp (arrondi à la seconde)
-  return `ts:${senderName}:${Math.floor((timestamp || 0) / 1000)}`;
+function _isDuplicateMessage(roomCode, { id, sender, text, content, fileName, timestamp }) {
+  if (!roomCode) return false;
+  if (!_seenMessageKeys.has(roomCode)) _seenMessageKeys.set(roomCode, new Set());
+  const seen = _seenMessageKeys.get(roomCode);
+
+  // 1. Détection par ID unique Supabase
+  if (id && seen.has(`id:${id}`)) return true;
+
+  // 2. Détection par contenu (texte clair, ciphertext ou nom de fichier) + expéditeur + tranche 5s
+  const payload = (fileName || text || content || '').trim();
+  const timeBucket = Math.floor((timestamp || Date.now()) / 5000);
+
+  if (payload && sender) {
+    const baseKey = `c:${sender}:${payload}`;
+    if (seen.has(`${baseKey}:${timeBucket}`) ||
+        seen.has(`${baseKey}:${timeBucket - 1}`) ||
+        seen.has(`${baseKey}:${timeBucket + 1}`)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
-function _isSeen(roomCode, key) {
-  if (!_seenMessages.has(roomCode)) _seenMessages.set(roomCode, new Set());
-  return _seenMessages.get(roomCode).has(key);
-}
+function _registerMessage(roomCode, { id, sender, text, content, fileName, timestamp }) {
+  if (!roomCode) return;
+  if (!_seenMessageKeys.has(roomCode)) _seenMessageKeys.set(roomCode, new Set());
+  const seen = _seenMessageKeys.get(roomCode);
 
-function _markSeen(roomCode, key) {
-  if (!_seenMessages.has(roomCode)) _seenMessages.set(roomCode, new Set());
-  _seenMessages.get(roomCode).add(key);
+  if (id) seen.add(`id:${id}`);
+
+  const payload = (fileName || text || content || '').trim();
+  const timeBucket = Math.floor((timestamp || Date.now()) / 5000);
+  if (payload && sender) {
+    seen.add(`c:${sender}:${payload}:${timeBucket}`);
+  }
 }
 
 function _resetSeenForRoom(roomCode) {
-  _seenMessages.delete(roomCode);
+  _seenMessageKeys.delete(roomCode);
 }
 
 // Verrous de chargement — empêche plusieurs appels concurrents à
@@ -714,9 +731,18 @@ networkService.onMessage(async (packet) => {
       RoomMessagesCache.saveMessage(code, displayPacket);
 
       if (state.rooms[code]) {
+        const dedup = {
+          id: packet._id || null,
+          sender: packet.sender,
+          text: displayText,
+          timestamp: packet.timestamp || Date.now()
+        };
+        if (_isDuplicateMessage(code, dedup)) break;
+        _registerMessage(code, dedup);
+
         const exists = state.rooms[code].messages.some(m =>
-          (m.timestamp && Math.abs(m.timestamp - displayPacket.timestamp) < 2000 && m.sender === displayPacket.sender) ||
-          (m.sender === displayPacket.sender && m.text === displayPacket.text && Math.abs((m.timestamp || 0) - (displayPacket.timestamp || 0)) < 3000)
+          (m._id && packet._id && m._id === packet._id) ||
+          (m.sender === displayPacket.sender && m.text === displayPacket.text && Math.abs((m.timestamp || 0) - (displayPacket.timestamp || 0)) < 5000)
         );
         if (!exists) {
           state.rooms[code].messages.push(displayPacket);
@@ -829,16 +855,17 @@ async function loadRoomHistoryFromSupabase(roomCode) {
         }
       }
 
-      // ── ANTI-DOUBLON GLOBAL (Set) ─────────────────────────────────
-      const msgKey = _makeMessageKey(
-        senderName,
-        row.id || null,
-        rowTimestamp,
-        isPhoto || isFile ? null : displayText,
-        row.file_name || row.fileName || null
-      );
-      if (_isSeen(cleanCode, msgKey)) continue;
-      _markSeen(cleanCode, msgKey);
+      // ── ANTI-DOUBLON GLOBAL MULTI-CANAUX ─────────────────────────
+      const dedupCheck = {
+        id: row.id || null,
+        sender: senderName,
+        text: isPhoto || isFile ? null : displayText,
+        content: isPhoto || isFile ? null : (row.content || null),
+        fileName: row.file_name || row.fileName || null,
+        timestamp: rowTimestamp
+      };
+      if (_isDuplicateMessage(cleanCode, dedupCheck)) continue;
+      _registerMessage(cleanCode, dedupCheck);
       // ─────────────────────────────────────────────────────────────
 
       let packet;
@@ -942,10 +969,14 @@ sendMessageForm.addEventListener('submit', async (e) => {
   if (packet) {
     const code = state.activeRoomCode;
     if (state.rooms[code]) {
-      // Clé de dédup — même logique que _makeMessageKey
-      const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, packet.text || null, null);
-      if (!_isSeen(code, optKey)) {
-        _markSeen(code, optKey);
+      const dedup = {
+        id: packet._id || null,
+        sender: packet.sender,
+        text: packet.text,
+        timestamp: packet.timestamp
+      };
+      if (!_isDuplicateMessage(code, dedup)) {
+        _registerMessage(code, dedup);
         state.rooms[code].messages.push(packet);
         appendChatMessage(packet);
       }
@@ -973,9 +1004,14 @@ photoInput.addEventListener('change', async (e) => {
       if (packet) {
         const code = state.activeRoomCode;
         if (state.rooms[code]) {
-          const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, null, packet.fileName || null);
-          if (!_isSeen(code, optKey)) {
-            _markSeen(code, optKey);
+          const dedup = {
+            id: packet._id || null,
+            sender: packet.sender,
+            fileName: packet.fileName || null,
+            timestamp: packet.timestamp
+          };
+          if (!_isDuplicateMessage(code, dedup)) {
+            _registerMessage(code, dedup);
             state.rooms[code].messages.push(packet);
             appendPhotoMessage(packet);
           }
@@ -1007,9 +1043,14 @@ fileInput.addEventListener('change', async (e) => {
       if (packet) {
         const code = state.activeRoomCode;
         if (state.rooms[code]) {
-          const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, null, packet.fileName || null);
-          if (!_isSeen(code, optKey)) {
-            _markSeen(code, optKey);
+          const dedup = {
+            id: packet._id || null,
+            sender: packet.sender,
+            fileName: packet.fileName || null,
+            timestamp: packet.timestamp
+          };
+          if (!_isDuplicateMessage(code, dedup)) {
+            _registerMessage(code, dedup);
             state.rooms[code].messages.push(packet);
             appendFileMessage(packet);
           }
@@ -1646,19 +1687,18 @@ function subscribeRoomRealtime(roomCode) {
     const room = state.rooms[cleanCode];
     if (!room) return;
 
-    // ── ANTI-DOUBLON GLOBAL (même Set que loadRoomHistoryFromSupabase) ─
-    const mText = row.content || row.text || '';
+    // ── ANTI-DOUBLON GLOBAL MULTI-CANAUX ─────────────────────────
     const mFileName = row.file_name || row.fileName || null;
-    const msgKey = _makeMessageKey(
-      row.sender_username,
-      row.id || null,
-      rowTimestamp,
-      mFileName ? null : mText,
-      mFileName
-    );
-    if (_isSeen(cleanCode, msgKey)) return;
-    _markSeen(cleanCode, msgKey);
-    // ──────────────────────────────────────────────────────────────────
+    const initialDedup = {
+      id: row.id || null,
+      sender: row.sender_username,
+      content: row.content || null,
+      fileName: mFileName,
+      timestamp: rowTimestamp
+    };
+    if (_isDuplicateMessage(cleanCode, initialDedup)) return;
+    _registerMessage(cleanCode, initialDedup);
+    // ─────────────────────────────────────────────────────────────
 
     const isJoin  = row.type === 'USER_JOINED';
     const isLeave = row.type === 'USER_LEFT';
@@ -1713,6 +1753,21 @@ function subscribeRoomRealtime(roomCode) {
           displayText = '🔒 Message sécurisé';
         }
       }
+
+      // Vérification supplémentaire avec le texte déchiffré
+      const alreadyPresent = room.messages.some(m =>
+        (m._id && row.id && m._id === row.id) ||
+        (m.sender === row.sender_username && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 5000)
+      );
+      if (alreadyPresent) return;
+
+      // Enregistrer également l'empreinte avec le texte déchiffré
+      _registerMessage(cleanCode, {
+        sender: row.sender_username,
+        text: displayText,
+        timestamp: rowTimestamp
+      });
+
       packet = {
         type: 'CHAT_MESSAGE',
         roomCode: cleanCode,
