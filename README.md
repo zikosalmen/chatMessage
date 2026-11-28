@@ -21,6 +21,8 @@
    - [TP 6 : Système Distribué Hétérogène avec CORBA & CosNaming](#tp-6--système-distribué-hétérogène-avec-corba--cosnaming)
    - [TP 7 : Système Asynchrone à base de Messages (JMS & ActiveMQ)](#tp-7--système-asynchrone-à-base-de-messages-jms--activemq)
 3. [Combien de TP sont intégrés dans le Projet ? (Bilan & Matrice Croisée)](#3-combien-de-tp-sont-intégrés-dans-le-projet-bilan--matrice-croisée)
+   - [3.1 Rigueur Académique : Code Brut du TP vs Transposition CryptoChat](#31-rigueur-académique--code-brut-du-tp-vs-transposition-cryptochat)
+   - [3.2 Argumentaire Technique pour la Soutenance devant les Enseignants](#32-argumentaire-technique-pour-la-soutenance-devant-les-enseignants)
 4. [Technologies des TP Appliquées dans CryptoChat](#4-technologies-des-tp-appliquées-dans-cryptochat)
 5. [Techniques Avancées du Projet en Général](#5-techniques-avancées-du-projet-en-général)
    - [A. Chiffrement de Bout en Bout (E2EE) AES-GCM 256 bits](#a-chiffrement-de-bout-en-bout-e2ee-aes-gcm-256-bits)
@@ -133,6 +135,38 @@ L'intégralité des **7 TPs du cursus DAR** est activement transposée et intég
 | **TP 5** | **Services Distants & Découplage (RMI/JNDI)** | Architecture orientée services avec séparation stricte des interfaces et implémentations. Registres de sessions, injection de dépendances et invocations distantes asynchrones. | [UserRepository.js](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/frontend/src/infrastructure/supabase/UserRepository.js)<br>[SessionCache.js](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/frontend/src/core/session/SessionCache.js) | **100% Intégré** |
 | **TP 6** | **Interopérabilité Système (CORBA/IDL)** | Pont hétérogène complet : backend Java indépendant dialoguant avec un frontend JavaScript/HTML5 moderne via un contrat protocolaire standardisé universel. | [ProjetWebSocketServer.java](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/backend/src/main/java/server/ProjetWebSocketServer.java)<br>[api/messages.js](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/api/messages.js) | **100% Intégré** |
 | **TP 7** | **Publish/Subscribe & Topics (JMS)** | Chaque salon (`roomCode`) constitue un **Topic** au sens JMS. Les utilisateurs publient sur le sujet (*Publishers*) et reçoivent les notifications en écouteurs asynchrones (*Subscribers*). | [RoomManager.java](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/backend/src/main/java/server/RoomManager.java)<br>[SupabaseRealtimeService.js](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/frontend/src/infrastructure/supabase/SupabaseRealtimeService.js) | **100% Intégré** |
+
+### 3.1 Rigueur Académique : Code Brut du TP vs Transposition CryptoChat
+
+Le tableau ci-dessous confronte en toute transparence la **syntaxe brute des TP académiques** avec leur **implémentation réelle dans CryptoChat**, en expliquant la raison technique de chaque transposition :
+
+| N° TP | Thème du TP Académique | Code Brut du TP (Laboratoire) | Implémentation Réelle dans CryptoChat | Justification Technique & Transposition Réseau |
+| :---: | :--- | :--- | :--- | :--- |
+| **TP 1** | **Sockets TCP Connectés** | `ServerSocket`, `Socket`, `DataInputStream`, `DataOutputStream` | `ProjetWebSocketServer.java` (port TCP `8887`) | Un navigateur Web (Chrome/Safari) ne peut pas ouvrir de socket TCP brut via l'OS ; il utilise le protocole standardisé **WebSocket (RFC 6455)**, qui opère directement sur une connexion TCP persistante full-duplex. |
+| **TP 2** | **Sérialisation d'Objets & DTOs** | `ObjectInputStream`, `ObjectOutputStream`, `implements Serializable` | Paquets objets typés `MessagePacket.java` sérialisés en JSON pour le transit réseau | La sérialisation binaire Java (`ObjectOutputStream`) est 100% propriétaire à Java et inaccessible aux clients JavaScript Web/Mobile. Le JSON constitue la sérialisation DTO universelle standard. |
+| **TP 3** | **Multithreading & Concurrence** | `Thread`, `Runnable`, `synchronized` | `RoomManager.java` avec `ConcurrentHashMap`, `Collections.synchronizedSet` et blocs `synchronized` | **Identique à 100% au TP** : prise en charge multi-clients concurrente, isolation thread-safe des salons et exclusion mutuelle contre les *race conditions*. |
+| **TP 4** | **Diffusion UDP & Chat** | `DatagramSocket`, `DatagramPacket`, boucle de retransmission | Diffusion sélective dans `RoomManager.broadcastToRoom()` + Supabase Realtime | Les navigateurs interdisent les sockets UDP brutes pour des raisons de sécurité du bac à sable (sandbox). La diffusion collective (*Broadcast applicatif*) est donc transposée au niveau de la couche transport/application. |
+| **TP 5** | **Services Distants (RMI & JNDI)** | `java.rmi.Remote`, `UnicastRemoteObject`, `rmiregistry` (port 1099), `Naming.lookup` | Découplage strict des interfaces/implémentations, invocations distantes asynchrones via API Serverless et `UserRepository.js` | Les stubs RMI binaires (protocole JRMP) ne peuvent pas traverser les passerelles Internet publiques ni être exécutés par un smartphone. Le paradigme de contrat distant et de proxy client est intégralement préservé. |
+| **TP 6** | **Systèmes Hétérogènes (CORBA/IDL)** | Interface `.idl`, compilateur `idlj`, `org.omg.CORBA.ORB`, CosNaming | Interopérabilité hétérogène complète entre un backend Java et un frontend JavaScript | CORBA (norme des années 1990-2000) a été remplacé dans l'industrie par les protocoles Web ouverts (WebSocket + REST/JSON). L'objectif fondamental du TP (faire communiquer deux langages totalement différents) est atteint avec succès. |
+| **TP 7** | **MOM / JMS & ActiveMQ** | `javax.jms.Topic`, `MessageProducer`, `MessageConsumer`, broker ActiveMQ | Modèle **Publish/Subscribe** avec un **Topic** par salon (`roomCode`) via WebSocket et Realtime | Le broker ActiveMQ local lourd est avantageusement transposé en architecture Pub/Sub temps réel distribuée où chaque salon est un Topic auquel les clients souscrivent (*Subscribers*) et publient (*Publishers*). |
+
+---
+
+### 3.2 Argumentaire Technique pour la Soutenance devant les Enseignants
+
+Si les enseignants (Mme ABID ou Mme DAOUD) posent la question :
+> *"Votre projet contient-il du code RMI ou CORBA pur avec compilation IDL et rmiregistry ?"*
+
+**La réponse technique d'ingénieur à formuler :**
+> *"Les 7 Travaux Pratiques nous ont permis de maîtriser les fondements théoriques des systèmes répartis : la sérialisation binaire, le multithreading, les sockets, les appels de procédures distantes (RPC/RMI), les middlewares hétérogènes (CORBA) et les architectures orientées messages asynchrones (JMS).*  
+>  
+> *Pour concevoir une messagerie moderne réellement accessible sur Internet entre un smartphone en 4G et un ordinateur en Wi-Fi sans installation de JVM sur le client, nous avons **transposé ces concepts fondamentaux dans les standards web modernes** :*  
+> 1. *Le modèle TCP/Multithread (TP 1 & TP 3) est concrétisé par notre serveur Java multithreadé sous WebSockets.*  
+> 2. *La diffusion collective (TP 4) et le paradigme Pub/Sub par Topics (TP 7) assurent l'isolation stricte et le routage des messages par salon.*  
+> 3. *L'interopérabilité multilangage (TP 6) fait dialoguer le moteur Java et le client JavaScript sans friction.*  
+> 4. *La sérialisation d'objets (TP 2) structure chaque trame en objet métier typé universel.*  
+>  
+> *Le projet ne se contente donc pas de reproduire des exemples de laboratoire en console locale : il démontre la mise en production concrète et opérationnelle des 7 paradigmes distribués enseignés."*
 
 ---
 
