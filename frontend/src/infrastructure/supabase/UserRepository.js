@@ -338,7 +338,9 @@ export class UserRepository {
               file_name: d.fileName || d.file_name || null,
               file_size: d.fileSize || d.file_size || 0,
               file_type: d.fileType || d.file_type || null,
-              created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString()
+              created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString(),
+              text: d.text || null,
+              timestamp: d.timestamp || new Date(d.createdAt || d.created_at || Date.now()).getTime()
             });
           });
           BrowserConsoleLogger.logSupabaseSync('CLOUD RELAY HISTORY LOADED', { roomCode: cleanCode, count: rows.length });
@@ -375,8 +377,9 @@ export class UserRepository {
   /**
    * Sauvegarde un message, une photo ou un fichier dans le relais Cloud Vercel et Supabase.
    */
-  async saveMessage({ roomCode, senderId, senderUsername, content, type, fileName, fileSize, fileType, data }) {
+  async saveMessage({ roomCode, senderId, senderUsername, content, text, type, fileName, fileSize, fileType, data, timestamp }) {
     const cleanCode = (roomCode || '').trim().toUpperCase();
+    const ts = timestamp || Date.now();
     const payload = {
       roomCode: cleanCode,
       room_code: cleanCode,
@@ -384,7 +387,8 @@ export class UserRepository {
       sender_id: senderId ? String(senderId) : null,
       senderUsername: senderUsername,
       sender_username: senderUsername,
-      content: data || content || '',
+      content: data || content || text || '',
+      text: text || '',
       type: type || 'CHAT_MESSAGE',
       fileName: fileName || null,
       file_name: fileName || null,
@@ -392,8 +396,8 @@ export class UserRepository {
       file_size: fileSize || null,
       fileType: fileType || null,
       file_type: fileType || null,
-      created_at: new Date().toISOString(),
-      timestamp: Date.now()
+      created_at: new Date(ts).toISOString(),
+      timestamp: ts
     };
 
     // 1. Toujours envoyer au relais cloud Vercel (/api/messages) — fonctionne sur tout réseau

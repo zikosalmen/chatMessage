@@ -66,7 +66,8 @@ export class SendAttachmentUseCase {
             fileName: file.name,
             fileSize: file.size,
             fileType: file.type || 'application/octet-stream',
-            data: packet.data
+            data: packet.data,
+            timestamp: packet.timestamp
           });
         }
 

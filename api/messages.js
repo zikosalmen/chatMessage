@@ -2,17 +2,55 @@
  * CryptoChat — Vercel Serverless Cloud Relay : Messages
  * ======================================================
  * Permet l'échange en temps réel et la persistance des messages
- * entre différents appareils (téléphone 4G, PC, tablettes) sans
- * dépendre d'un serveur Java WebSocket local.
+ * entre différents appareils (téléphone 4G, PC, tablettes).
  */
 
-// Cache persistant en mémoire de l'instance Serverless
 if (!globalThis._cryptoChatRooms) {
   globalThis._cryptoChatRooms = new Map();
 }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
 const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_secret_key || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms';
+
+function getQuery(req) {
+  if (req.query && typeof req.query === 'object') return req.query;
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const q = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      q[k] = v;
+    }
+    return q;
+  } catch (_) {
+    return {};
+  }
+}
+
+async function parseBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      try { return JSON.parse(req.body); } catch (_) { return {}; }
+    }
+    if (typeof req.body === 'object') return req.body;
+  }
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', chunk => { raw += chunk; });
+    req.on('end', () => {
+      try { resolve(JSON.parse(raw)); } catch (_) { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
+function sendJson(res, statusCode, data) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json');
+  if (typeof res.json === 'function') {
+    return res.status(statusCode).json(data);
+  }
+  return res.end(JSON.stringify(data));
+}
 
 export default async function handler(req, res) {
   // En-têtes CORS universels
@@ -25,16 +63,19 @@ export default async function handler(req, res) {
   );
 
   if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+    res.statusCode = 200;
+    return res.end();
   }
+
+  const query = getQuery(req);
 
   // --- 1. RÉCUPÉRATION DES MESSAGES (GET) ---
   if (req.method === 'GET') {
-    const roomCode = (req.query.room || req.query.room_code || '').trim().toUpperCase();
-    const since = req.query.since ? parseInt(req.query.since, 10) : 0;
+    const roomCode = (query.room || query.room_code || '').trim().toUpperCase();
+    const since = query.since ? parseInt(query.since, 10) : 0;
 
     if (!roomCode) {
-      return res.status(400).json({ error: 'Code de salon requis (?room=XXX-XXX)' });
+      return sendJson(res, 400, { error: 'Code de salon requis (?room=XXX-XXX)' });
     }
 
     const memoryMessages = globalThis._cryptoChatRooms.get(roomCode) || [];
@@ -91,24 +132,20 @@ export default async function handler(req, res) {
       result = result.filter(m => (m.timestamp || 0) > since);
     }
 
-    return res.status(200).json(result);
+    return sendJson(res, 200, result);
   }
 
   // --- 2. ENVOI / SAUVEGARDE D'UN MESSAGE (POST) ---
   if (req.method === 'POST') {
     try {
-      let body = req.body;
-      if (typeof body === 'string') {
-        try { body = JSON.parse(body); } catch (_) {}
-      }
-
+      const body = await parseBody(req);
       if (!body) {
-        return res.status(400).json({ error: 'Corps de requête vide' });
+        return sendJson(res, 400, { error: 'Corps de requête vide' });
       }
 
       const roomCode = (body.roomCode || body.room_code || '').trim().toUpperCase();
       if (!roomCode) {
-        return res.status(400).json({ error: 'Code de salon manquant' });
+        return sendJson(res, 400, { error: 'Code de salon manquant' });
       }
 
       const sender = body.senderUsername || body.sender || 'Participant';
@@ -141,9 +178,9 @@ export default async function handler(req, res) {
       }
       const roomList = globalThis._cryptoChatRooms.get(roomCode);
       roomList.push(messageObj);
-      if (roomList.length > 250) roomList.shift(); // Garder les 250 derniers messages
+      if (roomList.length > 250) roomList.shift();
 
-      // 2. Sauvegarde persistante dans Supabase en arrière-plan (serveur Node.js = zéro 401)
+      // 2. Sauvegarde persistante dans Supabase en arrière-plan
       try {
         await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
           method: 'POST',
@@ -165,17 +202,14 @@ export default async function handler(req, res) {
             created_at: new Date(timestamp).toISOString()
           })
         });
-      } catch (_) {
-        // En cas d'erreur DB Supabase (ex: table non créée), le relais mémoire assure 100% du service
-      }
+      } catch (_) {}
 
-      return res.status(200).json({ success: true, message: messageObj });
+      return sendJson(res, 200, { success: true, message: messageObj });
 
     } catch (err) {
-      return res.status(500).json({ error: err.message });
+      return sendJson(res, 500, { error: err.message });
     }
   }
 
-  return res.status(405).json({ error: 'Méthode non autorisée' });
+  return sendJson(res, 405, { error: 'Méthode non autorisée' });
 }
-

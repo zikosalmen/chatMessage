@@ -43,7 +43,7 @@ export class SendMessageUseCase {
     // 5. Journalisation OBLIGATOIRE dans la console navigateur
     BrowserConsoleLogger.logMessageSent(cleanCode, sender, trimmedText, packet);
 
-    // 6. Sauvegarde chiffrée dans Supabase + enregistrement du salon pour l'utilisateur
+    // 6. Sauvegarde chiffrée dans Supabase + relais Cloud + enregistrement du salon
     if (this.userRepository) {
       this.userRepository.saveUserRoom(senderId, sender, cleanCode);
       this.userRepository.saveMessage({
@@ -51,7 +51,9 @@ export class SendMessageUseCase {
         senderId: senderId,
         senderUsername: sender,
         content: encryptedForDb,
-        type: 'CHAT_MESSAGE'
+        text: trimmedText,
+        type: 'CHAT_MESSAGE',
+        timestamp: packet.timestamp
       });
     }
 

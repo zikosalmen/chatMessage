@@ -762,18 +762,38 @@ async function loadRoomHistoryFromSupabase(roomCode) {
   const newMessages = [];
 
   for (const row of history) {
-    if (!row.content) continue;
-    const rowTimestamp = new Date(row.created_at).getTime();
+    if (!row.content && !row.text) continue;
+    const rowTimestamp = row.timestamp || new Date(row.created_at || Date.now()).getTime();
+    const senderName = row.sender_username || row.sender || 'Participant';
 
-    // Détection de doublons avec les messages existants
+    const isJoin = row.type === 'USER_JOINED';
+    const isLeave = row.type === 'USER_LEFT';
+    const isPhoto = row.type === 'PHOTO_MESSAGE' || (row.content && row.content.startsWith('data:image/'));
+    const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && row.content && row.content.startsWith('data:'));
+
+    let displayText = row.text || row.content || '';
+    if (!isJoin && !isLeave && !isPhoto && !isFile) {
+      if (row.text && !MessageEncryptor.looksEncrypted(row.text)) {
+        displayText = row.text;
+      } else if (MessageEncryptor.looksEncrypted(row.content)) {
+        try {
+          const dec = await MessageEncryptor.decrypt(row.content, cleanCode);
+          if (dec && !MessageEncryptor.looksEncrypted(dec)) {
+            displayText = dec;
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Détection de doublons avec les messages existants (précise, sans faux positifs)
     const isDuplicate = currentMessages.some(m => {
-      if (m.timestamp && Math.abs(m.timestamp - rowTimestamp) < 3000 && m.sender === row.sender_username) {
+      if (m.sender === senderName && m.timestamp === rowTimestamp) {
         return true;
       }
-      if (m.sender === row.sender_username && m.text && m.text === row.content) {
+      if (m.sender === senderName && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
         return true;
       }
-      if (m.sender === row.sender_username && m.fileName && m.fileName === row.file_name) {
+      if (m.sender === senderName && m.fileName && m.fileName === row.file_name && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
         return true;
       }
       return false;
@@ -781,21 +801,16 @@ async function loadRoomHistoryFromSupabase(roomCode) {
 
     if (isDuplicate) continue;
 
-    const isJoin = row.type === 'USER_JOINED';
-    const isLeave = row.type === 'USER_LEFT';
-    const isPhoto = row.type === 'PHOTO_MESSAGE' || (row.content && row.content.startsWith('data:image/'));
-    const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && row.content && row.content.startsWith('data:'));
-
     let packet;
     if (isJoin || isLeave) {
       const defaultText = isJoin
-        ? `${row.sender_username || 'Un participant'} a rejoint la discussion.`
-        : `${row.sender_username || 'Un participant'} a quitté la discussion.`;
+        ? `${senderName} a rejoint la discussion.`
+        : `${senderName} a quitté la discussion.`;
       packet = {
         type: row.type,
         roomCode: cleanCode,
-        sender: row.sender_username || 'Système',
-        text: row.content || defaultText,
+        sender: senderName,
+        text: displayText || defaultText,
         timestamp: rowTimestamp,
         fromHistory: true
       };
@@ -803,10 +818,10 @@ async function loadRoomHistoryFromSupabase(roomCode) {
       packet = {
         type: 'PHOTO_MESSAGE',
         roomCode: cleanCode,
-        sender: row.sender_username || 'Participant',
-        fileName: row.file_name || 'photo.jpg',
-        fileSize: row.file_size || 0,
-        fileType: row.file_type || 'image/jpeg',
+        sender: senderName,
+        fileName: row.file_name || row.fileName || 'photo.jpg',
+        fileSize: row.file_size || row.fileSize || 0,
+        fileType: row.file_type || row.fileType || 'image/jpeg',
         data: row.content,
         timestamp: rowTimestamp,
         fromHistory: true
@@ -815,32 +830,19 @@ async function loadRoomHistoryFromSupabase(roomCode) {
       packet = {
         type: 'FILE_MESSAGE',
         roomCode: cleanCode,
-        sender: row.sender_username || 'Participant',
-        fileName: row.file_name || 'fichier.bin',
-        fileSize: row.file_size || 0,
-        fileType: row.file_type || 'application/octet-stream',
+        sender: senderName,
+        fileName: row.file_name || row.fileName || 'fichier.bin',
+        fileSize: row.file_size || row.fileSize || 0,
+        fileType: row.file_type || row.fileType || 'application/octet-stream',
         data: row.content,
         timestamp: rowTimestamp,
         fromHistory: true
       };
     } else {
-      let displayText = row.content;
-      if (MessageEncryptor.looksEncrypted(row.content)) {
-        try {
-          const dec = await MessageEncryptor.decrypt(row.content, cleanCode);
-          if (dec && !MessageEncryptor.looksEncrypted(dec)) {
-            displayText = dec;
-          } else {
-            displayText = "🔒 Message sécurisé";
-          }
-        } catch (_) {
-          displayText = "🔒 Message sécurisé";
-        }
-      }
       packet = {
         type: 'CHAT_MESSAGE',
         roomCode: cleanCode,
-        sender: row.sender_username || 'Participant',
+        sender: senderName,
         text: displayText,
         timestamp: rowTimestamp,
         fromHistory: true
