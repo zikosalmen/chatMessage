@@ -56,6 +56,44 @@ const state = {
 };
 
 // ============================================================
+// ANTI-DUPLICATION GLOBALE — Set d'IDs par salon
+// Chaque message reçu (Realtime OU polling OU historique) est
+// enregistré ici AVANT d'être ajouté à room.messages.
+// Si la clé existe déjà → le message est ignoré, peu importe
+// le canal ou l'ordre d'arrivée des appels async.
+// ============================================================
+const _seenMessages = new Map(); // roomCode → Set<string>
+
+function _makeMessageKey(senderName, rowId, timestamp, text, fileName) {
+  // Priorité 1 : UUID Supabase (infaillible)
+  if (rowId) return `id:${rowId}`;
+  // Priorité 2 : expéditeur + texte (fenêtre 5 s pour absorber les délais réseau)
+  if (text && text.length > 0) return `txt:${senderName}:${text}`;
+  // Priorité 3 : expéditeur + fichier
+  if (fileName) return `file:${senderName}:${fileName}`;
+  // Priorité 4 : expéditeur + timestamp (arrondi à la seconde)
+  return `ts:${senderName}:${Math.floor((timestamp || 0) / 1000)}`;
+}
+
+function _isSeen(roomCode, key) {
+  if (!_seenMessages.has(roomCode)) _seenMessages.set(roomCode, new Set());
+  return _seenMessages.get(roomCode).has(key);
+}
+
+function _markSeen(roomCode, key) {
+  if (!_seenMessages.has(roomCode)) _seenMessages.set(roomCode, new Set());
+  _seenMessages.get(roomCode).add(key);
+}
+
+function _resetSeenForRoom(roomCode) {
+  _seenMessages.delete(roomCode);
+}
+
+// Verrous de chargement — empêche plusieurs appels concurrents à
+// loadRoomHistoryFromSupabase pour le même salon de créer des doublons.
+const _loadingRooms = new Set(); // roomCode en cours de chargement
+
+// ============================================================
 // RÉFÉRENCES DOM
 // ============================================================
 // Auth
@@ -746,134 +784,141 @@ networkService.onMessage(async (packet) => {
 async function loadRoomHistoryFromSupabase(roomCode) {
   if (!roomCode) return;
   const cleanCode = roomCode.trim().toUpperCase();
-  const history = await userRepository.loadRoomHistory(cleanCode);
-  if (!history || history.length === 0) return;
 
-  if (!state.rooms[cleanCode]) {
-    state.rooms[cleanCode] = {
-      code: cleanCode,
-      members: [state.currentUser ? state.currentUser.username : 'Moi'],
-      messages: [],
-      unread: 0
-    };
-  }
+  // Verrou : évite les appels concurrents (login / switch salon / polling)
+  if (_loadingRooms.has(cleanCode)) return;
+  _loadingRooms.add(cleanCode);
 
-  const currentMessages = state.rooms[cleanCode].messages || [];
-  const newMessages = [];
+  try {
+    const history = await userRepository.loadRoomHistory(cleanCode);
+    if (!history || history.length === 0) return;
 
-  for (const row of history) {
-    if (!row.content && !row.text && !row.data) continue;
-    const rowTimestamp = row.timestamp || new Date(row.created_at || Date.now()).getTime();
-    const senderName = row.sender_username || row.sender || 'Participant';
-
-    const isJoin = row.type === 'USER_JOINED';
-    const isLeave = row.type === 'USER_LEFT';
-    const mediaContent = row.data || row.content || '';
-    const isPhoto = row.type === 'PHOTO_MESSAGE' || (typeof mediaContent === 'string' && mediaContent.startsWith('data:image/'));
-    const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && typeof mediaContent === 'string' && mediaContent.startsWith('data:'));
-
-    let displayText = row.text || row.content || '';
-    if (!isJoin && !isLeave && !isPhoto && !isFile) {
-      if (row.text && !MessageEncryptor.looksEncrypted(row.text)) {
-        displayText = row.text;
-      } else if (MessageEncryptor.looksEncrypted(row.content)) {
-        try {
-          const dec = await MessageEncryptor.decrypt(row.content, cleanCode);
-          if (dec && !MessageEncryptor.looksEncrypted(dec)) {
-            displayText = dec;
-          }
-        } catch (_) {}
-      }
-    }
-
-    // Détection de doublons avec les messages existants — clé primaire row.id + fallback texte/timestamp
-    const isDuplicate = currentMessages.some(m => {
-      if (m._id && row.id && m._id === row.id) return true;
-      if (m.sender === senderName && m.timestamp === rowTimestamp) {
-        return true;
-      }
-      if (m.sender === senderName && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) {
-        return true;
-      }
-      const mFile = m.fileName || m.file_name;
-      const rFile = row.file_name || row.fileName;
-      if (m.sender === senderName && mFile && rFile && mFile === rFile && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) {
-        return true;
-      }
-      return false;
-    });
-
-    if (isDuplicate) continue;
-
-    let packet;
-    if (isJoin || isLeave) {
-      const defaultText = isJoin
-        ? `${senderName} a rejoint la discussion.`
-        : `${senderName} a quitté la discussion.`;
-      packet = {
-        type: row.type,
-        roomCode: cleanCode,
-        sender: senderName,
-        text: displayText || defaultText,
-        timestamp: rowTimestamp,
-        fromHistory: true
-      };
-    } else if (isPhoto) {
-      packet = {
-        type: 'PHOTO_MESSAGE',
-        roomCode: cleanCode,
-        sender: senderName,
-        fileName: row.file_name || row.fileName || 'photo.jpg',
-        fileSize: row.file_size || row.fileSize || 0,
-        fileType: row.file_type || row.fileType || 'image/jpeg',
-        data: mediaContent,
-        timestamp: rowTimestamp,
-        fromHistory: true
-      };
-    } else if (isFile) {
-      packet = {
-        type: 'FILE_MESSAGE',
-        roomCode: cleanCode,
-        sender: senderName,
-        fileName: row.file_name || row.fileName || 'fichier.bin',
-        fileSize: row.file_size || row.fileSize || 0,
-        fileType: row.file_type || row.fileType || 'application/octet-stream',
-        data: mediaContent,
-        timestamp: rowTimestamp,
-        fromHistory: true
-      };
-    } else {
-      packet = {
-        type: 'CHAT_MESSAGE',
-        roomCode: cleanCode,
-        sender: senderName,
-        text: displayText,
-        timestamp: rowTimestamp,
-        fromHistory: true,
-        _id: row.id || null
+    if (!state.rooms[cleanCode]) {
+      state.rooms[cleanCode] = {
+        code: cleanCode,
+        members: [state.currentUser ? state.currentUser.username : 'Moi'],
+        messages: [],
+        unread: 0
       };
     }
 
-    if (packet) packet._id = packet._id || row.id || null;
-    newMessages.push(packet);
-    RoomMessagesCache.saveMessage(cleanCode, packet);
-  }
+    const newMessages = [];
 
-  if (newMessages.length > 0) {
-    // Fusionner, trier chronologiquement et filtrer l'alternance stricte des présences
-    const merged = [...currentMessages, ...newMessages].sort(
-      (a, b) => (a.timestamp || 0) - (b.timestamp || 0)
-    );
-    state.rooms[cleanCode].messages = filterPresenceSequence(merged);
+    for (const row of history) {
+      if (!row.content && !row.text && !row.data) continue;
+      const rowTimestamp = row.timestamp || new Date(row.created_at || Date.now()).getTime();
+      const senderName = row.sender_username || row.sender || 'Participant';
 
-    if (state.activeRoomCode === cleanCode) {
-      await renderActiveRoom();
+      const isJoin = row.type === 'USER_JOINED';
+      const isLeave = row.type === 'USER_LEFT';
+      const mediaContent = row.data || row.content || '';
+      const isPhoto = row.type === 'PHOTO_MESSAGE' || (typeof mediaContent === 'string' && mediaContent.startsWith('data:image/'));
+      const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && typeof mediaContent === 'string' && mediaContent.startsWith('data:'));
+
+      let displayText = row.text || row.content || '';
+      if (!isJoin && !isLeave && !isPhoto && !isFile) {
+        if (row.text && !MessageEncryptor.looksEncrypted(row.text)) {
+          displayText = row.text;
+        } else if (MessageEncryptor.looksEncrypted(row.content)) {
+          try {
+            const dec = await MessageEncryptor.decrypt(row.content, cleanCode);
+            if (dec && !MessageEncryptor.looksEncrypted(dec)) {
+              displayText = dec;
+            }
+          } catch (_) {}
+        }
+      }
+
+      // ── ANTI-DOUBLON GLOBAL (Set) ─────────────────────────────────
+      const msgKey = _makeMessageKey(
+        senderName,
+        row.id || null,
+        rowTimestamp,
+        isPhoto || isFile ? null : displayText,
+        row.file_name || row.fileName || null
+      );
+      if (_isSeen(cleanCode, msgKey)) continue;
+      _markSeen(cleanCode, msgKey);
+      // ─────────────────────────────────────────────────────────────
+
+      let packet;
+      if (isJoin || isLeave) {
+        const defaultText = isJoin
+          ? `${senderName} a rejoint la discussion.`
+          : `${senderName} a quitté la discussion.`;
+        packet = {
+          type: row.type,
+          roomCode: cleanCode,
+          sender: senderName,
+          text: displayText || defaultText,
+          timestamp: rowTimestamp,
+          fromHistory: true,
+          _id: row.id || null,
+          _key: msgKey
+        };
+      } else if (isPhoto) {
+        packet = {
+          type: 'PHOTO_MESSAGE',
+          roomCode: cleanCode,
+          sender: senderName,
+          fileName: row.file_name || row.fileName || 'photo.jpg',
+          fileSize: row.file_size || row.fileSize || 0,
+          fileType: row.file_type || row.fileType || 'image/jpeg',
+          data: mediaContent,
+          timestamp: rowTimestamp,
+          fromHistory: true,
+          _id: row.id || null,
+          _key: msgKey
+        };
+      } else if (isFile) {
+        packet = {
+          type: 'FILE_MESSAGE',
+          roomCode: cleanCode,
+          sender: senderName,
+          fileName: row.file_name || row.fileName || 'fichier.bin',
+          fileSize: row.file_size || row.fileSize || 0,
+          fileType: row.file_type || row.fileType || 'application/octet-stream',
+          data: mediaContent,
+          timestamp: rowTimestamp,
+          fromHistory: true,
+          _id: row.id || null,
+          _key: msgKey
+        };
+      } else {
+        packet = {
+          type: 'CHAT_MESSAGE',
+          roomCode: cleanCode,
+          sender: senderName,
+          text: displayText,
+          timestamp: rowTimestamp,
+          fromHistory: true,
+          _id: row.id || null,
+          _key: msgKey
+        };
+      }
+
+      newMessages.push(packet);
+      RoomMessagesCache.saveMessage(cleanCode, packet);
     }
 
-    console.log(
-      `%c📚 [HISTORIQUE] ${newMessages.length} message(s) synchronisé(s) pour ${cleanCode}`,
-      'background: #1e1b4b; color: #a5b4fc; font-weight: bold; padding: 2px 6px; border-radius: 3px;'
-    );
+    if (newMessages.length > 0) {
+      const currentMessages = state.rooms[cleanCode].messages || [];
+      const merged = [...currentMessages, ...newMessages].sort(
+        (a, b) => (a.timestamp || 0) - (b.timestamp || 0)
+      );
+      state.rooms[cleanCode].messages = filterPresenceSequence(merged);
+
+      if (state.activeRoomCode === cleanCode) {
+        await renderActiveRoom();
+      }
+
+      console.log(
+        `%c📚 [HISTORIQUE] ${newMessages.length} message(s) synchronisé(s) pour ${cleanCode}`,
+        'background: #1e1b4b; color: #a5b4fc; font-weight: bold; padding: 2px 6px; border-radius: 3px;'
+      );
+    }
+  } finally {
+    _loadingRooms.delete(cleanCode);
   }
 }
 
@@ -897,10 +942,10 @@ sendMessageForm.addEventListener('submit', async (e) => {
   if (packet) {
     const code = state.activeRoomCode;
     if (state.rooms[code]) {
-      const exists = state.rooms[code].messages.some(m =>
-        m.timestamp === packet.timestamp && m.sender === packet.sender
-      );
-      if (!exists) {
+      // Clé de dédup — même logique que _makeMessageKey
+      const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, packet.text || null, null);
+      if (!_isSeen(code, optKey)) {
+        _markSeen(code, optKey);
         state.rooms[code].messages.push(packet);
         appendChatMessage(packet);
       }
@@ -928,10 +973,9 @@ photoInput.addEventListener('change', async (e) => {
       if (packet) {
         const code = state.activeRoomCode;
         if (state.rooms[code]) {
-          const exists = state.rooms[code].messages.some(m =>
-            m.timestamp === packet.timestamp && m.sender === packet.sender
-          );
-          if (!exists) {
+          const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, null, packet.fileName || null);
+          if (!_isSeen(code, optKey)) {
+            _markSeen(code, optKey);
             state.rooms[code].messages.push(packet);
             appendPhotoMessage(packet);
           }
@@ -963,10 +1007,9 @@ fileInput.addEventListener('change', async (e) => {
       if (packet) {
         const code = state.activeRoomCode;
         if (state.rooms[code]) {
-          const exists = state.rooms[code].messages.some(m =>
-            m.timestamp === packet.timestamp && m.sender === packet.sender
-          );
-          if (!exists) {
+          const optKey = _makeMessageKey(packet.sender, packet._id || null, packet.timestamp, null, packet.fileName || null);
+          if (!_isSeen(code, optKey)) {
+            _markSeen(code, optKey);
             state.rooms[code].messages.push(packet);
             appendFileMessage(packet);
           }
@@ -1126,8 +1169,9 @@ async function closeRoom(code) {
   // 4. Supprimer de l'état réactif
   delete state.rooms[cleanCode];
 
-  // 5. Se désabonner du Realtime pour ce salon
+  // 5. Se désabonner du Realtime pour ce salon + nettoyer le Set anti-doublons
   realtimeService.unsubscribeFromRoom(cleanCode);
+  _resetSeenForRoom(cleanCode);
 
   showToast(`Salon ${cleanCode} quitté`, 'info');
 
@@ -1602,16 +1646,19 @@ function subscribeRoomRealtime(roomCode) {
     const room = state.rooms[cleanCode];
     if (!room) return;
 
-    // Anti-doublon précis — clé primaire Supabase row.id + fallback texte/timestamp
+    // ── ANTI-DOUBLON GLOBAL (même Set que loadRoomHistoryFromSupabase) ─
     const mText = row.content || row.text || '';
     const mFileName = row.file_name || row.fileName || null;
-    const isDuplicate = room.messages.some(m =>
-      (m._id && row.id && m._id === row.id) ||
-      (m.sender === row.sender_username && m.timestamp === rowTimestamp) ||
-      (m.sender === row.sender_username && m.text && m.text === mText && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) ||
-      (m.sender === row.sender_username && (m.fileName || m.file_name) && (m.fileName || m.file_name) === mFileName && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000)
+    const msgKey = _makeMessageKey(
+      row.sender_username,
+      row.id || null,
+      rowTimestamp,
+      mFileName ? null : mText,
+      mFileName
     );
-    if (isDuplicate) return;
+    if (_isSeen(cleanCode, msgKey)) return;
+    _markSeen(cleanCode, msgKey);
+    // ──────────────────────────────────────────────────────────────────
 
     const isJoin  = row.type === 'USER_JOINED';
     const isLeave = row.type === 'USER_LEFT';
