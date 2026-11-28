@@ -1,12 +1,15 @@
 import { BrowserConsoleLogger } from '../../infrastructure/logging/BrowserConsoleLogger.js';
 import { RoomMessagesCache }    from '../../core/session/SessionCache.js';
+import { ImageCompressor }      from '../../core/utils/ImageCompressor.js';
 
 /**
  * Cas d'utilisation : Envoi d'une pièce jointe (Photo ou Fichier binaire).
  * 
  * Clean Architecture : Couche Application
- * Transfère les données encodées en Base64 via WebSocket (TP1/TP3)
- * et persiste la référence dans Supabase.
+ * - Compresse les photos (Canvas Apple-style) pour éviter tout rejet réseau Vercel
+ * - Vérifie la taille maximale des fichiers non-images (< 4 Mo)
+ * - Transfère les données via WebSocket (TP1/TP3)
+ * - Persiste la référence et le contenu dans le relais Cloud Vercel et Supabase.
  */
 export class SendAttachmentUseCase {
   constructor(networkService, userRepository) {
@@ -18,66 +21,89 @@ export class SendAttachmentUseCase {
     if (!file || !roomCode) return null;
 
     const cleanCode = roomCode.trim().toUpperCase();
-    if (onProgress) onProgress(20, 'Lecture des données...');
+    const isImage = isPhoto || (file.type && file.type.startsWith('image/'));
 
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
+    let fileDataUrl = '';
+    let finalFileSize = file.size;
+    let finalFileType = file.type || (isImage ? 'image/jpeg' : 'application/octet-stream');
+    let finalFileName = file.name || (isImage ? 'photo.jpg' : 'fichier.bin');
 
-      reader.onprogress = (e) => {
-        if (e.lengthComputable && onProgress) {
-          const percent = Math.round((e.loaded / e.total) * 60) + 20;
-          onProgress(percent, 'Encodage en base64...');
-        }
-      };
+    if (isImage) {
+      if (onProgress) onProgress(25, 'Optimisation de la photo...');
+      try {
+        const compressed = await ImageCompressor.compressImage(file, {
+          maxDimension: 1440,
+          quality: 0.82
+        });
+        fileDataUrl = compressed.dataUrl;
+        finalFileSize = compressed.size;
+        finalFileType = compressed.mimeType;
+      } catch (err) {
+        console.warn('[ImageCompressor] Fallback lecture standard :', err);
+        fileDataUrl = await ImageCompressor.fileToDataUrl(file);
+      }
+    } else {
+      // Pour les fichiers non-images, contrôle de la limite Vercel Serverless (4 Mo)
+      const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 Mo
+      if (file.size > MAX_FILE_SIZE) {
+        throw new Error(`Le fichier "${file.name}" (${this.formatBytes(file.size)}) dépasse la limite autorisée de 4 Mo.`);
+      }
 
-      reader.onload = (e) => {
-        if (onProgress) onProgress(90, 'Envoi sur le réseau...');
+      if (onProgress) onProgress(30, 'Lecture du fichier...');
+      fileDataUrl = await ImageCompressor.fileToDataUrl(file);
+    }
 
-        const packet = {
-          type: isPhoto ? 'PHOTO_MESSAGE' : 'FILE_MESSAGE',
-          roomCode: cleanCode,
-          sender: sender,
-          fileName: file.name,
-          fileType: file.type || 'application/octet-stream',
-          fileSize: file.size,
-          data: e.target.result,
-          timestamp: Date.now()
-        };
+    if (onProgress) onProgress(75, 'Envoi sur le réseau Cloud...');
 
-        // 1. Envoi réseau WebSocket
+    const packet = {
+      type: isImage ? 'PHOTO_MESSAGE' : 'FILE_MESSAGE',
+      roomCode: cleanCode,
+      sender: sender,
+      fileName: finalFileName,
+      fileType: finalFileType,
+      fileSize: finalFileSize,
+      data: fileDataUrl,
+      timestamp: Date.now()
+    };
+
+    // 1. Envoi réseau WebSocket (en local si actif)
+    if (this.networkService) {
+      try {
         this.networkService.send(packet);
+      } catch (_) {}
+    }
 
-        // 2. Mémorisation permanente dans le cache du salon
-        RoomMessagesCache.saveMessage(cleanCode, packet);
+    // 2. Mémorisation permanente dans le cache du salon local
+    RoomMessagesCache.saveMessage(cleanCode, packet);
 
-        // 3. Journalisation console DevTools
-        const sizeFormatted = this.formatBytes(file.size);
-        BrowserConsoleLogger.logAttachmentSent(cleanCode, sender, file.name, sizeFormatted, isPhoto, packet);
+    // 3. Journalisation console DevTools
+    const sizeFormatted = this.formatBytes(finalFileSize);
+    BrowserConsoleLogger.logAttachmentSent(cleanCode, sender, finalFileName, sizeFormatted, isImage, packet);
 
-        // 4. Persistance dans Supabase (sauvegarde de la photo ou du fichier en base64)
-        if (this.userRepository) {
-          this.userRepository.saveUserRoom(senderId, sender, cleanCode);
-          this.userRepository.saveMessage({
-            roomCode: cleanCode,
-            senderId: senderId,
-            senderUsername: sender,
-            content: packet.data, // Données Base64 complètes de la photo ou du fichier
-            type: packet.type,
-            fileName: file.name,
-            fileSize: file.size,
-            fileType: file.type || 'application/octet-stream',
-            data: packet.data,
-            timestamp: packet.timestamp
-          });
-        }
+    // 4. Persistance dans le relais Cloud Vercel et Supabase (synchrone pour garantir l'envoi)
+    if (this.userRepository) {
+      if (onProgress) onProgress(90, 'Synchronisation des participants...');
+      try {
+        this.userRepository.saveUserRoom(senderId, sender, cleanCode);
+        await this.userRepository.saveMessage({
+          roomCode: cleanCode,
+          senderId: senderId,
+          senderUsername: sender,
+          content: packet.data,
+          data: packet.data,
+          type: packet.type,
+          fileName: finalFileName,
+          fileSize: finalFileSize,
+          fileType: finalFileType,
+          timestamp: packet.timestamp
+        });
+      } catch (err) {
+        console.error('[SendAttachmentUseCase] Erreur synchronisation message :', err);
+      }
+    }
 
-        if (onProgress) onProgress(100, 'Envoyé avec succès !');
-        resolve(packet);
-      };
-
-      reader.onerror = (err) => reject(err);
-      reader.readAsDataURL(file);
-    });
+    if (onProgress) onProgress(100, 'Envoyé avec succès !');
+    return packet;
   }
 
   formatBytes(bytes) {

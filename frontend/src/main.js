@@ -762,14 +762,15 @@ async function loadRoomHistoryFromSupabase(roomCode) {
   const newMessages = [];
 
   for (const row of history) {
-    if (!row.content && !row.text) continue;
+    if (!row.content && !row.text && !row.data) continue;
     const rowTimestamp = row.timestamp || new Date(row.created_at || Date.now()).getTime();
     const senderName = row.sender_username || row.sender || 'Participant';
 
     const isJoin = row.type === 'USER_JOINED';
     const isLeave = row.type === 'USER_LEFT';
-    const isPhoto = row.type === 'PHOTO_MESSAGE' || (row.content && row.content.startsWith('data:image/'));
-    const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && row.content && row.content.startsWith('data:'));
+    const mediaContent = row.data || row.content || '';
+    const isPhoto = row.type === 'PHOTO_MESSAGE' || (typeof mediaContent === 'string' && mediaContent.startsWith('data:image/'));
+    const isFile = row.type === 'FILE_MESSAGE' || (!isPhoto && !isJoin && !isLeave && typeof mediaContent === 'string' && mediaContent.startsWith('data:'));
 
     let displayText = row.text || row.content || '';
     if (!isJoin && !isLeave && !isPhoto && !isFile) {
@@ -793,7 +794,9 @@ async function loadRoomHistoryFromSupabase(roomCode) {
       if (m.sender === senderName && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
         return true;
       }
-      if (m.sender === senderName && m.fileName && m.fileName === row.file_name && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
+      const mFile = m.fileName || m.file_name;
+      const rFile = row.file_name || row.fileName;
+      if (m.sender === senderName && mFile && rFile && mFile === rFile && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
         return true;
       }
       return false;
@@ -822,7 +825,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
         fileName: row.file_name || row.fileName || 'photo.jpg',
         fileSize: row.file_size || row.fileSize || 0,
         fileType: row.file_type || row.fileType || 'image/jpeg',
-        data: row.content,
+        data: mediaContent,
         timestamp: rowTimestamp,
         fromHistory: true
       };
@@ -834,7 +837,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
         fileName: row.file_name || row.fileName || 'fichier.bin',
         fileSize: row.file_size || row.fileSize || 0,
         fileType: row.file_type || row.fileType || 'application/octet-stream',
-        data: row.content,
+        data: mediaContent,
         timestamp: rowTimestamp,
         fromHistory: true
       };
@@ -931,8 +934,8 @@ photoInput.addEventListener('change', async (e) => {
           }
         }
       }
-    } catch {
-      showToast("Erreur lors de l'envoi de la photo", 'error');
+    } catch (err) {
+      showToast(err.message || "Erreur lors de l'envoi de la photo", 'error');
     } finally {
       setTimeout(() => showProgressBar(false), 500);
       e.target.value = '';
@@ -966,8 +969,8 @@ fileInput.addEventListener('change', async (e) => {
           }
         }
       }
-    } catch {
-      showToast("Erreur lors de l'envoi du fichier", 'error');
+    } catch (err) {
+      showToast(err.message || "Erreur lors de l'envoi du fichier", 'error');
     } finally {
       setTimeout(() => showProgressBar(false), 500);
       e.target.value = '';
@@ -1411,17 +1414,30 @@ function showConfirmDialog({
   icon = '⚠️'
 } = {}) {
   return new Promise((resolve) => {
-    const modal = document.getElementById('confirmDialogModal');
+    let modal = document.getElementById('confirmDialogModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'confirmDialogModal';
+      modal.className = 'modal';
+      modal.innerHTML = `
+        <div class="confirm-dialog-card glass-panel">
+          <div id="confirmDialogIcon" class="confirm-dialog-icon">⚠️</div>
+          <h3 id="confirmDialogTitle" class="confirm-dialog-title">Confirmation</h3>
+          <p id="confirmDialogMessage" class="confirm-dialog-message"></p>
+          <div class="confirm-dialog-actions">
+            <button type="button" id="confirmDialogCancelBtn" class="btn-dialog-cancel">Annuler</button>
+            <button type="button" id="confirmDialogConfirmBtn" class="btn-dialog-confirm">Confirmer</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
     const titleEl = document.getElementById('confirmDialogTitle');
     const msgEl = document.getElementById('confirmDialogMessage');
     const iconEl = document.getElementById('confirmDialogIcon');
     const confirmBtn = document.getElementById('confirmDialogConfirmBtn');
     const cancelBtn = document.getElementById('confirmDialogCancelBtn');
-
-    if (!modal || !confirmBtn || !cancelBtn) {
-      resolve(window.confirm(`${title}\n\n${message}`));
-      return;
-    }
 
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.textContent = message;
@@ -1429,9 +1445,13 @@ function showConfirmDialog({
       iconEl.textContent = icon;
       iconEl.className = `confirm-dialog-icon ${isDestructive ? '' : 'info'}`;
     }
-    confirmBtn.textContent = confirmText;
-    confirmBtn.className = `btn-dialog-confirm ${isDestructive ? 'destructive' : ''}`;
-    cancelBtn.textContent = cancelText;
+    if (confirmBtn) {
+      confirmBtn.textContent = confirmText;
+      confirmBtn.className = `btn-dialog-confirm ${isDestructive ? 'destructive' : ''}`;
+    }
+    if (cancelBtn) {
+      cancelBtn.textContent = cancelText;
+    }
 
     modal.classList.add('active');
 
@@ -1440,8 +1460,8 @@ function showConfirmDialog({
       if (resolved) return;
       resolved = true;
       modal.classList.remove('active');
-      confirmBtn.removeEventListener('click', onConfirm);
-      cancelBtn.removeEventListener('click', onCancel);
+      if (confirmBtn) confirmBtn.removeEventListener('click', onConfirm);
+      if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
       modal.removeEventListener('click', onBackdrop);
       document.removeEventListener('keydown', onKey);
       resolve(result);
@@ -1463,8 +1483,8 @@ function showConfirmDialog({
       else if (e.key === 'Enter') cleanup(true);
     }
 
-    confirmBtn.addEventListener('click', onConfirm);
-    cancelBtn.addEventListener('click', onCancel);
+    if (confirmBtn) confirmBtn.addEventListener('click', onConfirm);
+    if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
     modal.addEventListener('click', onBackdrop);
     document.addEventListener('keydown', onKey);
   });
@@ -1579,18 +1599,21 @@ function subscribeRoomRealtime(roomCode) {
     const room = state.rooms[cleanCode];
     if (!room) return;
 
-    // Anti-doublon
+    // Anti-doublon précis
+    const mText = row.content || row.text || '';
+    const mFileName = row.file_name || row.fileName || null;
     const isDuplicate = room.messages.some(m =>
-      (m.sender === row.sender_username && m.text && m.text === row.content) ||
-      (m.sender === row.sender_username && m.fileName && m.fileName === row.file_name) ||
-      (m.timestamp && Math.abs(m.timestamp - rowTimestamp) < 2000 && m.sender === row.sender_username)
+      (m.sender === row.sender_username && m.timestamp === rowTimestamp) ||
+      (m.sender === row.sender_username && m.text && m.text === mText && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) ||
+      (m.sender === row.sender_username && (m.fileName || m.file_name) && (m.fileName || m.file_name) === mFileName && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000)
     );
     if (isDuplicate) return;
 
     const isJoin  = row.type === 'USER_JOINED';
     const isLeave = row.type === 'USER_LEFT';
-    const isPhoto = row.type === 'PHOTO_MESSAGE' || (row.content && row.content.startsWith('data:image/'));
-    const isFile  = row.type === 'FILE_MESSAGE'  || (!isPhoto && !isJoin && !isLeave && row.content && row.content.startsWith('data:'));
+    const mediaContent = row.data || row.content || '';
+    const isPhoto = row.type === 'PHOTO_MESSAGE' || (typeof mediaContent === 'string' && mediaContent.startsWith('data:image/'));
+    const isFile  = row.type === 'FILE_MESSAGE'  || (!isPhoto && !isJoin && !isLeave && typeof mediaContent === 'string' && mediaContent.startsWith('data:'));
 
     let packet;
     if (isJoin || isLeave) {
@@ -1609,10 +1632,10 @@ function subscribeRoomRealtime(roomCode) {
         type: 'PHOTO_MESSAGE',
         roomCode: cleanCode,
         sender: row.sender_username || 'Participant',
-        fileName: row.file_name || 'photo.jpg',
-        fileSize: row.file_size || 0,
-        fileType: row.file_type || 'image/jpeg',
-        data: row.content,
+        fileName: row.file_name || row.fileName || 'photo.jpg',
+        fileSize: row.file_size || row.fileSize || 0,
+        fileType: row.file_type || row.fileType || 'image/jpeg',
+        data: mediaContent,
         timestamp: rowTimestamp,
         fromHistory: false
       };
@@ -1621,10 +1644,10 @@ function subscribeRoomRealtime(roomCode) {
         type: 'FILE_MESSAGE',
         roomCode: cleanCode,
         sender: row.sender_username || 'Participant',
-        fileName: row.file_name || 'fichier.bin',
-        fileSize: row.file_size || 0,
-        fileType: row.file_type || 'application/octet-stream',
-        data: row.content,
+        fileName: row.file_name || row.fileName || 'fichier.bin',
+        fileSize: row.file_size || row.fileSize || 0,
+        fileType: row.file_type || row.fileType || 'application/octet-stream',
+        data: mediaContent,
         timestamp: rowTimestamp,
         fromHistory: false
       };

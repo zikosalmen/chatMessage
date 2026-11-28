@@ -1,8 +1,8 @@
 /**
  * CryptoChat — Vercel Serverless Cloud Relay : Messages
  * ======================================================
- * Permet l'échange en temps réel et la persistance des messages
- * entre différents appareils (téléphone 4G, PC, tablettes).
+ * Permet l'échange en temps réel et la persistance des messages,
+ * photos et fichiers entre différents appareils (téléphone 4G, PC, tablettes).
  */
 
 if (!globalThis._cryptoChatRooms) {
@@ -84,7 +84,7 @@ export default async function handler(req, res) {
     let dbMessages = [];
     try {
       const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/messages?room_code=eq.${encodeURIComponent(roomCode)}&order=created_at.asc&limit=100`,
+        `${SUPABASE_URL}/rest/v1/messages?room_code=eq.${encodeURIComponent(roomCode)}&order=created_at.asc&limit=150`,
         {
           headers: {
             'apikey': SUPABASE_SECRET,
@@ -101,26 +101,44 @@ export default async function handler(req, res) {
     const combinedMap = new Map();
 
     dbMessages.forEach(msg => {
-      const id = msg.id || `${msg.sender_username}_${msg.created_at}_${msg.content}`;
+      const media = msg.content || msg.data || '';
+      const fName = msg.file_name || msg.fileName || null;
+      const fSize = msg.file_size || msg.fileSize || 0;
+      const fType = msg.file_type || msg.fileType || null;
+      const ts = msg.created_at ? new Date(msg.created_at).getTime() : (msg.timestamp || Date.now());
+      const id = msg.id || `${msg.sender_username}_${ts}_${fName || (media ? media.slice(0, 40) : '')}`;
+
       combinedMap.set(id, {
         id: msg.id,
-        roomCode: msg.room_code,
+        roomCode: msg.room_code || roomCode,
+        room_code: msg.room_code || roomCode,
         sender: msg.sender_username,
         senderUsername: msg.sender_username,
+        sender_username: msg.sender_username,
         senderId: msg.sender_id,
-        content: msg.content,
-        text: msg.content,
+        sender_id: msg.sender_id,
+        content: media,
+        data: media,
+        text: msg.text || (msg.type === 'CHAT_MESSAGE' ? media : ''),
         type: msg.type || 'CHAT_MESSAGE',
-        fileName: msg.file_name,
-        fileSize: msg.file_size,
-        fileType: msg.file_type,
-        timestamp: new Date(msg.created_at).getTime(),
-        createdAt: msg.created_at
+        fileName: fName,
+        file_name: fName,
+        fileSize: fSize,
+        file_size: fSize,
+        fileType: fType,
+        file_type: fType,
+        timestamp: ts,
+        createdAt: msg.created_at || new Date(ts).toISOString(),
+        created_at: msg.created_at || new Date(ts).toISOString()
       });
     });
 
     memoryMessages.forEach(msg => {
-      const key = `${msg.sender}_${msg.timestamp}_${msg.content || msg.text || msg.fileName}`;
+      const media = msg.data || msg.content || msg.text || '';
+      const fName = msg.fileName || msg.file_name || null;
+      const ts = msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now());
+      const key = msg.id || `${msg.sender || msg.senderUsername}_${ts}_${fName || (media ? media.slice(0, 40) : '')}`;
+
       if (!combinedMap.has(key)) {
         combinedMap.set(key, msg);
       }
@@ -150,7 +168,7 @@ export default async function handler(req, res) {
 
       const sender = body.senderUsername || body.sender || 'Participant';
       const senderId = body.senderId || null;
-      const content = body.data || body.content || body.text || '';
+      const rawContent = body.data || body.content || body.text || '';
       const type = body.type || 'CHAT_MESSAGE';
       const fileName = body.fileName || body.file_name || null;
       const fileSize = body.fileSize || body.file_size || 0;
@@ -159,17 +177,25 @@ export default async function handler(req, res) {
 
       const messageObj = {
         roomCode,
+        room_code: roomCode,
         sender,
         senderUsername: sender,
+        sender_username: sender,
         senderId,
-        content,
-        text: content,
+        sender_id: senderId,
+        content: rawContent,
+        data: rawContent,
+        text: body.text || (type === 'CHAT_MESSAGE' ? rawContent : ''),
         type,
         fileName,
+        file_name: fileName,
         fileSize,
+        file_size: fileSize,
         fileType,
+        file_type: fileType,
         timestamp,
-        createdAt: new Date(timestamp).toISOString()
+        createdAt: new Date(timestamp).toISOString(),
+        created_at: new Date(timestamp).toISOString()
       };
 
       // 1. Sauvegarde immédiate dans le relais mémoire
@@ -180,7 +206,7 @@ export default async function handler(req, res) {
       roomList.push(messageObj);
       if (roomList.length > 250) roomList.shift();
 
-      // 2. Sauvegarde persistante dans Supabase en arrière-plan
+      // 2. Sauvegarde persistante dans Supabase en arrière-plan si disponible
       try {
         await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
           method: 'POST',
@@ -194,7 +220,7 @@ export default async function handler(req, res) {
             room_code: roomCode,
             sender_id: senderId,
             sender_username: sender,
-            content: content,
+            content: rawContent,
             type: type,
             file_name: fileName,
             file_size: fileSize,

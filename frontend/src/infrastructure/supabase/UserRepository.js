@@ -329,17 +329,26 @@ export class UserRepository {
         const cloudMessages = await res.json();
         if (Array.isArray(cloudMessages) && cloudMessages.length > 0) {
           cloudMessages.forEach(d => {
+            const mediaContent = d.data || d.content || d.text || '';
+            const fileName = d.fileName || d.file_name || null;
+            const fileSize = d.fileSize || d.file_size || 0;
+            const fileType = d.fileType || d.file_type || null;
+
             rows.push({
               room_code: d.roomCode || d.room_code || cleanCode,
               sender_username: d.senderUsername || d.sender || 'Participant',
               sender_id: d.senderId || d.sender_id || null,
-              content: d.content || d.text || '',
+              content: mediaContent,
+              data: mediaContent,
               type: d.type || 'CHAT_MESSAGE',
-              file_name: d.fileName || d.file_name || null,
-              file_size: d.fileSize || d.file_size || 0,
-              file_type: d.fileType || d.file_type || null,
+              fileName: fileName,
+              file_name: fileName,
+              fileSize: fileSize,
+              file_size: fileSize,
+              fileType: fileType,
+              file_type: fileType,
               created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString(),
-              text: d.text || null,
+              text: d.text || (d.type === 'CHAT_MESSAGE' ? mediaContent : null),
               timestamp: d.timestamp || new Date(d.createdAt || d.created_at || Date.now()).getTime()
             });
           });
@@ -361,10 +370,24 @@ export class UserRepository {
         if (!error && data && data.length > 0) {
           data.forEach(d => {
             const exists = rows.some(r =>
+              (r.sender_username === d.sender_username && r.timestamp === new Date(d.created_at).getTime()) ||
               (r.sender_username === d.sender_username && r.content === d.content) ||
               (r.sender_username === d.sender_username && r.file_name && r.file_name === d.file_name)
             );
-            if (!exists) rows.push(d);
+            if (!exists) {
+              const mediaContent = d.content || d.data || '';
+              rows.push({
+                ...d,
+                data: mediaContent,
+                content: mediaContent,
+                fileName: d.file_name || d.fileName,
+                file_name: d.file_name || d.fileName,
+                fileSize: d.file_size || d.fileSize,
+                file_size: d.file_size || d.fileSize,
+                fileType: d.file_type || d.fileType,
+                file_type: d.file_type || d.fileType
+              });
+            }
           });
           BrowserConsoleLogger.logSupabaseSync('ROOM HISTORY LOADED', { roomCode: cleanCode, count: data.length });
         }
@@ -380,6 +403,11 @@ export class UserRepository {
   async saveMessage({ roomCode, senderId, senderUsername, content, text, type, fileName, fileSize, fileType, data, timestamp }) {
     const cleanCode = (roomCode || '').trim().toUpperCase();
     const ts = timestamp || Date.now();
+    const mediaData = data || content || text || '';
+    const name = fileName || null;
+    const size = fileSize || null;
+    const mime = fileType || null;
+
     const payload = {
       roomCode: cleanCode,
       room_code: cleanCode,
@@ -387,27 +415,33 @@ export class UserRepository {
       sender_id: senderId ? String(senderId) : null,
       senderUsername: senderUsername,
       sender_username: senderUsername,
-      content: data || content || text || '',
-      text: text || '',
+      content: mediaData,
+      data: mediaData,
+      text: text || (type === 'CHAT_MESSAGE' ? mediaData : ''),
       type: type || 'CHAT_MESSAGE',
-      fileName: fileName || null,
-      file_name: fileName || null,
-      fileSize: fileSize || null,
-      file_size: fileSize || null,
-      fileType: fileType || null,
-      file_type: fileType || null,
+      fileName: name,
+      file_name: name,
+      fileSize: size,
+      file_size: size,
+      fileType: mime,
+      file_type: mime,
       created_at: new Date(ts).toISOString(),
       timestamp: ts
     };
 
     // 1. Toujours envoyer au relais cloud Vercel (/api/messages) — fonctionne sur tout réseau
     try {
-      fetch('/api/messages', {
+      const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      }).catch(() => {});
-    } catch (_) {}
+      });
+      if (!res.ok) {
+        console.warn(`[UserRepository] Réponse ${res.status} du relais /api/messages`);
+      }
+    } catch (err) {
+      console.warn('[UserRepository] Erreur envoi /api/messages:', err.message);
+    }
 
     // 2. Persister également dans Supabase direct si le client est configuré
     if (this.client) {
