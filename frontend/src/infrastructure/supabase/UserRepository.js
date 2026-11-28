@@ -180,7 +180,7 @@ export class UserRepository {
   }
 
   /**
-   * Enregistre l'appartenance d'un utilisateur à un salon (Local + Supabase).
+   * Enregistre l'appartenance d'un utilisateur à un salon (Local + Cloud Relay + Supabase).
    */
   async saveUserRoom(userId, username, roomCode) {
     if (!roomCode || !username) return;
@@ -192,7 +192,16 @@ export class UserRepository {
     UserRoomsCache.addRoom(cleanId, cleanCode);
     UserRoomsCache.addRoom(cleanUser, cleanCode);
 
-    // 2. Persister dans Supabase (table user_rooms)
+    // 2. Synchroniser avec le relais cloud Vercel
+    try {
+      fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
+      }).catch(() => {});
+    } catch (_) {}
+
+    // 3. Persister dans Supabase si connecté
     if (this.client) {
       try {
         const { error } = await this.client.from('user_rooms').upsert([
@@ -208,7 +217,7 @@ export class UserRepository {
   }
 
   /**
-   * Charge la liste des salons d'un utilisateur (Local + Supabase).
+   * Charge la liste des salons d'un utilisateur (Local + Cloud Relay + Supabase).
    * @param {string} userId   - Identifiant de l'utilisateur
    * @param {string} username - Nom de l'utilisateur
    * @returns {Promise<string[]>}
@@ -222,7 +231,20 @@ export class UserRepository {
     const local2 = cleanUser ? UserRoomsCache.getRooms(cleanUser) : [];
     const localSet = new Set([...local1, ...local2]);
 
-    // 2. Salons dans Supabase si connecté
+    // 2. Salons depuis le relais cloud Vercel
+    try {
+      if (cleanUser) {
+        const res = await fetch(`/api/rooms?username=${encodeURIComponent(cleanUser)}`);
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list)) {
+            list.forEach(c => localSet.add(c.trim().toUpperCase()));
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Salons dans Supabase si connecté
     if (this.client) {
       // A. Depuis la table user_rooms
       try {
@@ -269,54 +291,117 @@ export class UserRepository {
   }
 
   /**
-   * Charge tous les messages d'un salon depuis Supabase.
+   * Charge tous les messages d'un salon depuis le relais Cloud Vercel et Supabase.
    */
   async loadRoomHistory(roomCode) {
-    try {
-      if (!this.client) return [];
-      const cleanCode = (roomCode || '').trim().toUpperCase();
-      const { data, error } = await this.client
-        .from('messages')
-        .select('*')
-        .eq('room_code', cleanCode)
-        .order('created_at', { ascending: true })
-        .limit(200);
+    const cleanCode = (roomCode || '').trim().toUpperCase();
+    const rows = [];
 
-      if (error) return [];
-      BrowserConsoleLogger.logSupabaseSync('ROOM HISTORY LOADED', { roomCode: cleanCode, count: data.length });
-      return data || [];
-    } catch {
-      return [];
+    // 1. Relais Cloud Vercel (/api/messages)
+    try {
+      const res = await fetch(`/api/messages?room=${encodeURIComponent(cleanCode)}`);
+      if (res.ok) {
+        const cloudMessages = await res.json();
+        if (Array.isArray(cloudMessages) && cloudMessages.length > 0) {
+          cloudMessages.forEach(d => {
+            rows.push({
+              room_code: d.roomCode || d.room_code || cleanCode,
+              sender_username: d.senderUsername || d.sender || 'Participant',
+              sender_id: d.senderId || d.sender_id || null,
+              content: d.content || d.text || '',
+              type: d.type || 'CHAT_MESSAGE',
+              file_name: d.fileName || d.file_name || null,
+              file_size: d.fileSize || d.file_size || 0,
+              file_type: d.fileType || d.file_type || null,
+              created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString()
+            });
+          });
+          BrowserConsoleLogger.logSupabaseSync('CLOUD RELAY HISTORY LOADED', { roomCode: cleanCode, count: rows.length });
+        }
+      }
+    } catch (_) {}
+
+    // 2. Supabase direct si configuré
+    if (this.client) {
+      try {
+        const { data, error } = await this.client
+          .from('messages')
+          .select('*')
+          .eq('room_code', cleanCode)
+          .order('created_at', { ascending: true })
+          .limit(200);
+
+        if (!error && data && data.length > 0) {
+          data.forEach(d => {
+            const exists = rows.some(r =>
+              (r.sender_username === d.sender_username && r.content === d.content) ||
+              (r.sender_username === d.sender_username && r.file_name && r.file_name === d.file_name)
+            );
+            if (!exists) rows.push(d);
+          });
+          BrowserConsoleLogger.logSupabaseSync('ROOM HISTORY LOADED', { roomCode: cleanCode, count: data.length });
+        }
+      } catch (_) {}
     }
+
+    return rows;
   }
 
   /**
-   * Sauvegarde un message, une photo ou un fichier dans Supabase.
+   * Sauvegarde un message, une photo ou un fichier dans le relais Cloud Vercel et Supabase.
    */
   async saveMessage({ roomCode, senderId, senderUsername, content, type, fileName, fileSize, fileType, data }) {
+    const cleanCode = (roomCode || '').trim().toUpperCase();
+    const payload = {
+      roomCode: cleanCode,
+      room_code: cleanCode,
+      senderId: senderId ? String(senderId) : null,
+      sender_id: senderId ? String(senderId) : null,
+      senderUsername: senderUsername,
+      sender_username: senderUsername,
+      content: data || content || '',
+      type: type || 'CHAT_MESSAGE',
+      fileName: fileName || null,
+      file_name: fileName || null,
+      fileSize: fileSize || null,
+      file_size: fileSize || null,
+      fileType: fileType || null,
+      file_type: fileType || null,
+      created_at: new Date().toISOString(),
+      timestamp: Date.now()
+    };
+
+    // 1. Toujours envoyer au relais cloud Vercel (/api/messages) — fonctionne sur tout réseau
     try {
-      if (!this.client) return;
+      fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    } catch (_) {}
 
-      const payload = {
-        room_code: (roomCode || '').trim().toUpperCase(),
-        sender_id: senderId ? String(senderId) : null,
-        sender_username: senderUsername,
-        content: data || content || '', // Stocke le texte ou les données complètes de la photo/fichier
-        type: type || 'CHAT_MESSAGE',
-        file_name: fileName || null,
-        file_size: fileSize || null,
-        file_type: fileType || null,
-        created_at: new Date().toISOString()
-      };
-
-      const { error } = await this.client.from('messages').insert([payload]);
-      if (error) {
-        BrowserConsoleLogger.logSupabaseSync('MESSAGE SYNC (non critique / hors-ligne)', { message: error.message });
-      } else {
-        BrowserConsoleLogger.logSupabaseSync('MESSAGE SAVED', { roomCode, senderUsername, type, fileName });
+    // 2. Persister également dans Supabase direct si le client est configuré
+    if (this.client) {
+      try {
+        const { error } = await this.client.from('messages').insert([{
+          room_code: cleanCode,
+          sender_id: payload.sender_id,
+          sender_username: senderUsername,
+          content: payload.content,
+          type: payload.type,
+          file_name: payload.file_name,
+          file_size: payload.file_size,
+          file_type: payload.file_type,
+          created_at: payload.created_at
+        }]);
+        if (error) {
+          BrowserConsoleLogger.logSupabaseSync('MESSAGE SYNC (non critique / hors-ligne)', { message: error.message });
+        } else {
+          BrowserConsoleLogger.logSupabaseSync('MESSAGE SAVED (Supabase)', { roomCode: cleanCode, senderUsername, type: payload.type });
+        }
+      } catch (err) {
+        BrowserConsoleLogger.logSupabaseSync('SAVE ERROR (ignoré)', { error: err.message });
       }
-    } catch (err) {
-      BrowserConsoleLogger.logSupabaseSync('SAVE ERROR (ignoré)', { error: err.message });
     }
   }
 }

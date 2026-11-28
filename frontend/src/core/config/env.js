@@ -1,27 +1,32 @@
 /**
  * Configuration de l'environnement :
- * Détecte intelligemment les variables Vite, de build, ou s'adapte dynamiquement
- * au protocole et à l'hôte courants (essentiel pour les déploiements LAN, IP publique et Cloud).
+ * Sur Vercel (HTTPS sans WS_URL configurée) → WebSocket désactivé, Supabase Realtime utilisé.
+ * En local (HTTP ou WS_URL explicite) → WebSocket Java activé.
  */
 const metaEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {};
 const win = typeof window !== 'undefined' ? window : { location: { protocol: 'http:', host: 'localhost', hostname: 'localhost' } };
 
 function resolveWsUrl() {
   const defined = (typeof __WS_URL__ !== 'undefined' && __WS_URL__) ? __WS_URL__ : (metaEnv.VITE_WS_URL || '');
-  
-  // Si le client navigue depuis un appareil distant (smartphone, autre PC sur LAN ou IP publique)
-  const isRemoteClient = win.location.hostname && win.location.hostname !== 'localhost' && win.location.hostname !== '127.0.0.1';
-  
-  // Si une URL a été configurée et qu'elle ne force pas 'localhost' sur un client distant
-  if (defined && (!isRemoteClient || !defined.includes('localhost'))) {
-    return defined;
+
+  // Si une URL WebSocket est explicitement configurée (variable d'env Vercel VITE_WS_URL), l'utiliser
+  if (defined && defined.trim()) {
+    // Mais ne pas utiliser une URL localhost sur un client distant (Vercel, autre réseau)
+    const isRemoteClient = win.location.hostname && win.location.hostname !== 'localhost' && win.location.hostname !== '127.0.0.1';
+    if (!isRemoteClient || !defined.includes('localhost')) {
+      return defined.trim();
+    }
   }
-  
-  // Détection dynamique selon le contexte réseau réel du client
-  if (win.location.protocol === 'https:') {
-    return `wss://${win.location.host}/ws`;
+
+  // En local HTTP → serveur Java local
+  if (win.location.protocol === 'http:') {
+    const host = win.location.hostname || 'localhost';
+    return `ws://${host}:8887`;
   }
-  return `ws://${win.location.hostname || 'localhost'}:8887`;
+
+  // Sur HTTPS (Vercel, déploiement cloud) sans WS_URL configurée → PAS de WebSocket Java.
+  // Supabase Realtime prend le relais pour le temps réel multi-appareils.
+  return '';
 }
 
 function getSupabaseKey() {
@@ -30,9 +35,10 @@ function getSupabaseKey() {
     if (local && local.trim()) return local.trim();
   } catch (_) {}
 
-  return (typeof __SUPABASE_KEY__ !== 'undefined' && __SUPABASE_KEY__)
-    ? __SUPABASE_KEY__
-    : (metaEnv.VITE_SUPABASE_ANON_KEY || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms');
+  const compiled = (typeof __SUPABASE_KEY__ !== 'undefined' && __SUPABASE_KEY__) ? __SUPABASE_KEY__ : (metaEnv.VITE_SUPABASE_ANON_KEY || '');
+  // Ne jamais retourner une clé secrète dans le navigateur
+  if (compiled && compiled.startsWith('sb_secret_')) return '';
+  return compiled;
 }
 
 export const env = {

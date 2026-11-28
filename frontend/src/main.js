@@ -200,22 +200,26 @@ async function handleUserEnterApp(user) {
     renderRoomsList();
     await renderActiveRoom();
 
-    // Connexion réseau WebSocket et abonnement à TOUS les salons connus
-    networkService.connect();
-    const checkInterval = setInterval(() => {
-      if (networkService.isConnected()) {
-        clearInterval(checkInterval);
-        allKnownRooms.forEach(code => {
-          joinRoomUseCase.execute(code.trim().toUpperCase(), user.username);
-        });
-      }
-    }, 100);
-    setTimeout(() => clearInterval(checkInterval), 5000);
-
-    // CHARGER L'HISTORIQUE SUPABASE POUR TOUS LES SALONS EN PARALLÈLE
+    // Charger l'historique et s'abonner au temps réel pour tous les salons connus
     allKnownRooms.forEach(code => {
-      loadRoomHistoryFromSupabase(code.trim().toUpperCase());
+      const c = code.trim().toUpperCase();
+      loadRoomHistoryFromSupabase(c);
+      subscribeRoomRealtime(c);
     });
+
+    // Connexion réseau WebSocket locale (si disponible)
+    if (!networkService.isDisabled) {
+      networkService.connect();
+      const checkInterval = setInterval(() => {
+        if (networkService.isConnected()) {
+          clearInterval(checkInterval);
+          allKnownRooms.forEach(code => {
+            joinRoomUseCase.execute(code.trim().toUpperCase(), user.username);
+          });
+        }
+      }, 100);
+      setTimeout(() => clearInterval(checkInterval), 4000);
+    }
 
   } else {
     // Nouveau compte sans aucun salon encore créé
@@ -520,24 +524,33 @@ function startJoinRoom(roomCode) {
   renderRoomsList();
   renderActiveRoom();
 
-  // Connexion WebSocket
-  networkService.connect();
-  const checkInterval = setInterval(() => {
-    if (networkService.isConnected()) {
-      clearInterval(checkInterval);
-      joinRoomUseCase.execute(cleanCode, state.currentUser.username);
-    }
-  }, 100);
+  // Enregistrer immédiatement l'association dans le cloud et le cache
+  if (state.currentUser) {
+    userRepository.saveUserRoom(state.currentUser.id, state.currentUser.username, cleanCode);
+    recordSystemEvent(cleanCode, {
+      type: 'USER_JOINED',
+      roomCode: cleanCode,
+      sender: state.currentUser.username,
+      text: `${state.currentUser.username} a rejoint la discussion.`,
+      timestamp: Date.now()
+    });
+  }
 
-  setTimeout(() => {
-    clearInterval(checkInterval);
-    if (!networkService.isConnected()) {
-      showToast('Serveur local en cours de démarrage...', 'info');
-    }
-  }, 4000);
+  // Charger immédiatement l'historique et s'abonner au temps réel
+  loadRoomHistoryFromSupabase(cleanCode);
+  subscribeRoomRealtime(cleanCode);
 
-  // L'historique Supabase sera chargé après réception de JOIN_SUCCESS
-  // pour éviter une double synchronisation au même moment.
+  // Connexion WebSocket locale (si disponible)
+  if (!networkService.isDisabled) {
+    networkService.connect();
+    const checkInterval = setInterval(() => {
+      if (networkService.isConnected()) {
+        clearInterval(checkInterval);
+        joinRoomUseCase.execute(cleanCode, state.currentUser.username);
+      }
+    }, 100);
+    setTimeout(() => clearInterval(checkInterval), 3000);
+  }
 }
 
 // ============================================================
@@ -1641,13 +1654,13 @@ function subscribeRoomRealtime(roomCode) {
   });
 }
 
-// Polling fallback : uniquement si Supabase Realtime n'est pas disponible (clé manquante)
-// Fréquence plus rapide : 2.5s pour compenser l'absence de push
+// Synchronisation continue multi-appareils (Cloud Relay Vercel + Supabase)
+// Garantit la réception des messages en temps réel entre réseaux différents (mobile 4G / PC)
 setInterval(async () => {
-  if (!realtimeService.isAvailable && state.activeRoomCode && state.currentUser) {
+  if (state.activeRoomCode && state.currentUser) {
     try {
       await loadRoomHistoryFromSupabase(state.activeRoomCode);
     } catch (_) {}
   }
-}, 2500);
+}, 1500);
 
