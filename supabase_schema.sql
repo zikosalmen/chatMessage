@@ -49,19 +49,40 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
--- Autoriser la lecture et l'insertion pour les utilisateurs de l'application
+-- Politiques pour la table "users"
 DROP POLICY IF EXISTS "Allow select users" ON public.users;
 CREATE POLICY "Allow select users" ON public.users FOR SELECT USING (true);
+
 DROP POLICY IF EXISTS "Allow insert users" ON public.users;
 CREATE POLICY "Allow insert users" ON public.users FOR INSERT WITH CHECK (true);
 
+-- Politiques pour la table "user_rooms"
 DROP POLICY IF EXISTS "Allow select user_rooms" ON public.user_rooms;
 CREATE POLICY "Allow select user_rooms" ON public.user_rooms FOR SELECT USING (true);
-DROP POLICY IF EXISTS "Allow insert user_rooms" ON public.user_rooms FOR INSERT WITH CHECK (true);
-DROP POLICY IF EXISTS "Allow update user_rooms" ON public.user_rooms FOR UPDATE USING (true);
-DROP POLICY IF EXISTS "Allow delete user_rooms" ON public.user_rooms FOR DELETE USING (true);
 
+DROP POLICY IF EXISTS "Allow insert user_rooms" ON public.user_rooms;
+CREATE POLICY "Allow insert user_rooms" ON public.user_rooms FOR INSERT WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow update user_rooms" ON public.user_rooms;
+CREATE POLICY "Allow update user_rooms" ON public.user_rooms FOR UPDATE USING (true);
+
+DROP POLICY IF EXISTS "Allow delete user_rooms" ON public.user_rooms;
+CREATE POLICY "Allow delete user_rooms" ON public.user_rooms FOR DELETE USING (true);
+
+-- Politiques pour la table "messages"
 DROP POLICY IF EXISTS "Allow select messages" ON public.messages;
 CREATE POLICY "Allow select messages" ON public.messages FOR SELECT USING (true);
+
 DROP POLICY IF EXISTS "Allow insert messages" ON public.messages;
 CREATE POLICY "Allow insert messages" ON public.messages FOR INSERT WITH CHECK (true);
+
+-- 6. Activation de Supabase Realtime pour la synchronisation instantanée
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'messages'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
+  END IF;
+END $$;
