@@ -14,7 +14,7 @@
  */
 
 import { env }                      from './core/config/env.js';
-import { SessionCache, UserRoomsCache, RoomMessagesCache, RegisteredUsersCache, filterPresenceSequence } from './core/session/SessionCache.js';
+import { SessionCache, UserRoomsCache, RoomMessagesCache, filterPresenceSequence } from './core/session/SessionCache.js';
 import { BrowserConsoleLogger }     from './infrastructure/logging/BrowserConsoleLogger.js';
 import { WebSocketNetworkService }  from './infrastructure/network/WebSocketNetworkService.js';
 import { UserRepository }           from './infrastructure/supabase/UserRepository.js';
