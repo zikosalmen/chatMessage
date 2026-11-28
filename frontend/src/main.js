@@ -880,8 +880,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
           text: displayText || defaultText,
           timestamp: rowTimestamp,
           fromHistory: true,
-          _id: row.id || null,
-          _key: msgKey
+          _id: row.id || null
         };
       } else if (isPhoto) {
         packet = {
@@ -894,8 +893,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
           data: mediaContent,
           timestamp: rowTimestamp,
           fromHistory: true,
-          _id: row.id || null,
-          _key: msgKey
+          _id: row.id || null
         };
       } else if (isFile) {
         packet = {
@@ -908,8 +906,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
           data: mediaContent,
           timestamp: rowTimestamp,
           fromHistory: true,
-          _id: row.id || null,
-          _key: msgKey
+          _id: row.id || null
         };
       } else {
         packet = {
@@ -919,8 +916,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
           text: displayText,
           timestamp: rowTimestamp,
           fromHistory: true,
-          _id: row.id || null,
-          _key: msgKey
+          _id: row.id || null
         };
       }
 
