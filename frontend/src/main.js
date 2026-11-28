@@ -786,17 +786,18 @@ async function loadRoomHistoryFromSupabase(roomCode) {
       }
     }
 
-    // Détection de doublons avec les messages existants (précise, sans faux positifs)
+    // Détection de doublons avec les messages existants — clé primaire row.id + fallback texte/timestamp
     const isDuplicate = currentMessages.some(m => {
+      if (m._id && row.id && m._id === row.id) return true;
       if (m.sender === senderName && m.timestamp === rowTimestamp) {
         return true;
       }
-      if (m.sender === senderName && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
+      if (m.sender === senderName && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) {
         return true;
       }
       const mFile = m.fileName || m.file_name;
       const rFile = row.file_name || row.fileName;
-      if (m.sender === senderName && mFile && rFile && mFile === rFile && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) {
+      if (m.sender === senderName && mFile && rFile && mFile === rFile && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) {
         return true;
       }
       return false;
@@ -848,10 +849,12 @@ async function loadRoomHistoryFromSupabase(roomCode) {
         sender: senderName,
         text: displayText,
         timestamp: rowTimestamp,
-        fromHistory: true
+        fromHistory: true,
+        _id: row.id || null
       };
     }
 
+    if (packet) packet._id = packet._id || row.id || null;
     newMessages.push(packet);
     RoomMessagesCache.saveMessage(cleanCode, packet);
   }
@@ -1599,13 +1602,14 @@ function subscribeRoomRealtime(roomCode) {
     const room = state.rooms[cleanCode];
     if (!room) return;
 
-    // Anti-doublon précis
+    // Anti-doublon précis — clé primaire Supabase row.id + fallback texte/timestamp
     const mText = row.content || row.text || '';
     const mFileName = row.file_name || row.fileName || null;
     const isDuplicate = room.messages.some(m =>
+      (m._id && row.id && m._id === row.id) ||
       (m.sender === row.sender_username && m.timestamp === rowTimestamp) ||
-      (m.sender === row.sender_username && m.text && m.text === mText && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000) ||
-      (m.sender === row.sender_username && (m.fileName || m.file_name) && (m.fileName || m.file_name) === mFileName && Math.abs((m.timestamp || 0) - rowTimestamp) < 2000)
+      (m.sender === row.sender_username && m.text && m.text === mText && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000) ||
+      (m.sender === row.sender_username && (m.fileName || m.file_name) && (m.fileName || m.file_name) === mFileName && Math.abs((m.timestamp || 0) - rowTimestamp) < 3000)
     );
     if (isDuplicate) return;
 
@@ -1668,9 +1672,12 @@ function subscribeRoomRealtime(roomCode) {
         sender: row.sender_username || 'Participant',
         text: displayText,
         timestamp: rowTimestamp,
-        fromHistory: false
+        fromHistory: false,
+        _id: row.id || null
       };
     }
+
+    if (packet) packet._id = packet._id || row.id || null;
 
     // Ajouter dans l'état et afficher
     room.messages.push(packet);
@@ -1695,8 +1702,12 @@ function subscribeRoomRealtime(roomCode) {
 
 // Synchronisation continue multi-appareils (Cloud Relay Vercel + Supabase)
 // Garantit la réception des messages en temps réel entre réseaux différents (mobile 4G / PC)
+// Si Supabase Realtime est actif, le polling est DÉSACTIVÉ pour éviter les doublons.
+// Le polling ne sert de fallback que si Realtime n'est pas disponible.
 setInterval(async () => {
   if (state.activeRoomCode && state.currentUser) {
+    // Ne pas poller si Supabase Realtime est actif (évite la duplication)
+    if (realtimeService && realtimeService.isAvailable) return;
     try {
       await loadRoomHistoryFromSupabase(state.activeRoomCode);
     } catch (_) {}
