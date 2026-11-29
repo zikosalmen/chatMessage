@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class Room {
 
     private final String roomCode;
+    private final String salt;
     // Association concurrente : WebSocket <-> Pseudonyme de l'utilisateur
     private final ConcurrentHashMap<WebSocket, String> members = new ConcurrentHashMap<>();
     // Historique glissant des messages recents (limite a 50 pour eviter l'encombrement)
@@ -25,11 +26,20 @@ public class Room {
     private static final int MAX_HISTORY = 50;
 
     public Room(String roomCode) {
+        this(roomCode, SaltManager.getOrCreateSalt(roomCode));
+    }
+
+    public Room(String roomCode, String salt) {
         this.roomCode = roomCode;
+        this.salt = (salt != null && !salt.trim().isEmpty()) ? salt.trim() : SaltManager.getOrCreateSalt(roomCode);
     }
 
     public String getRoomCode() {
         return roomCode;
+    }
+
+    public String getSalt() {
+        return salt;
     }
 
     public synchronized boolean isUsernameTaken(String username) {

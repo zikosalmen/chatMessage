@@ -27,6 +27,7 @@ public class MessagePacket {
     private String logEvent;      // Description de l'evenement pour la console web
     private String logLevel;      // INFO, SUCCESS, WARN, ERROR, NETWORK
     private Boolean encrypted;    // Indicateur de chiffrement de bout en bout
+    private String salt;          // Sel cryptographique aléatoire unique associé au salon (E2EE PBKDF2)
 
     public MessagePacket() {
         this.timestamp = System.currentTimeMillis();
@@ -90,4 +91,7 @@ public class MessagePacket {
 
     public Boolean getEncrypted() { return encrypted; }
     public void setEncrypted(Boolean encrypted) { this.encrypted = encrypted; }
+
+    public String getSalt() { return salt; }
+    public void setSalt(String salt) { this.salt = salt; }
 }

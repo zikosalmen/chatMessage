@@ -11,8 +11,48 @@
  */
 export class MessageEncryptor {
 
+  // Cache en mémoire des sels aléatoires par salon : cleanRoomCode -> salt
+  static _roomSalts = new Map();
+
   /**
-   * Dérive une clé cryptographique AES-256 depuis le code de salon.
+   * Enregistre le sel aléatoire unique associé à un salon (fourni par le serveur).
+   * Persiste également dans le localStorage client pour survivre aux rechargements.
+   * @param {string} roomCode - Code du salon
+   * @param {string} salt - Sel cryptographique aléatoire unique
+   */
+  static setRoomSalt(roomCode, salt) {
+    if (!roomCode || !salt) return;
+    const cleanCode = roomCode.trim().toUpperCase();
+    const cleanSalt = String(salt).trim();
+    this._roomSalts.set(cleanCode, cleanSalt);
+    try {
+      localStorage.setItem(`cryptochat_salt_${cleanCode}`, cleanSalt);
+    } catch (_) {}
+  }
+
+  /**
+   * Récupère le sel cryptographique unique d'un salon.
+   * Priorité : mémoire vive -> localStorage -> null.
+   * @param {string} roomCode - Code du salon
+   * @returns {string|null}
+   */
+  static getRoomSalt(roomCode) {
+    const cleanCode = (roomCode || '').trim().toUpperCase();
+    if (this._roomSalts.has(cleanCode)) {
+      return this._roomSalts.get(cleanCode);
+    }
+    try {
+      const stored = localStorage.getItem(`cryptochat_salt_${cleanCode}`);
+      if (stored && stored.trim()) {
+        this._roomSalts.set(cleanCode, stored.trim());
+        return stored.trim();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /**
+   * Dérive une clé cryptographique AES-256 depuis le code de salon et son sel aléatoire unique.
    * PBKDF2 avec 100 000 itérations sur SHA-256.
    * @param {string} roomCode - Code du salon (ex: "856-875")
    * @returns {Promise<CryptoKey>}
@@ -20,7 +60,12 @@ export class MessageEncryptor {
   static async deriveKey(roomCode) {
     const cleanCode = (roomCode || '').trim().toUpperCase();
     const encoder = new TextEncoder();
-    const salt = encoder.encode('chat-reparti-lsi3-sel-2026');
+
+    // Récupérer le sel aléatoire unique propre à ce salon (stocké sur le serveur)
+    const specificSalt = this.getRoomSalt(cleanCode);
+    const saltString = specificSalt || `room_salt_${cleanCode}_lsi3_2026`;
+    const salt = encoder.encode(saltString);
+
     const keyMaterial = await crypto.subtle.importKey(
       'raw',
       encoder.encode(cleanCode),
@@ -119,6 +164,28 @@ export class MessageEncryptor {
           if (text) return text;
         } catch (_) {}
       }
+
+      // Fallback de compatibilité : tentative avec le sel statique si d'anciens messages avaient été enregistrés
+      try {
+        const legacySalt = new TextEncoder().encode('chat-reparti-lsi3-sel-2026');
+        const legacyKeyMat = await crypto.subtle.importKey(
+          'raw',
+          new TextEncoder().encode(cleanUpper),
+          { name: 'PBKDF2' },
+          false,
+          ['deriveKey']
+        );
+        const legacyKey = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: legacySalt, iterations: 100_000, hash: 'SHA-256' },
+          legacyKeyMat,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
+        const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacyKey, ciphertext);
+        const text = new TextDecoder().decode(dec);
+        if (text) return text;
+      } catch (_) {}
 
       return base64Data;
     } catch {

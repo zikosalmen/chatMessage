@@ -690,6 +690,15 @@ networkService.onMessage(async (packet) => {
       const code = (packet.roomCode || '').trim().toUpperCase();
       if (!code) break;
 
+      // Enregistrer le sel unique aléatoire du salon transmis par le serveur
+      if (packet.salt) {
+        MessageEncryptor.setRoomSalt(code, packet.salt);
+        console.log(
+          `%c🔐 [E2EE] Sel cryptographique unique configuré pour ${code} : ${packet.salt}`,
+          'color: #10b981; font-size: 11px; font-weight: bold;'
+        );
+      }
+
       if (state.currentUser) {
         userRepository.saveUserRoom(state.currentUser.id, state.currentUser.username, code);
       }
@@ -734,6 +743,9 @@ networkService.onMessage(async (packet) => {
 
     case 'USER_JOINED': {
       const code = (packet.roomCode || '').trim().toUpperCase();
+      if (packet.salt) {
+        MessageEncryptor.setRoomSalt(code, packet.salt);
+      }
       if (state.rooms[code]) {
         state.rooms[code].members = packet.userList || state.rooms[code].members;
         if (state.activeRoomCode === code) {

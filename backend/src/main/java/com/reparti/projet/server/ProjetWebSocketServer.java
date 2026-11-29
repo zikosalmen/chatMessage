@@ -159,6 +159,7 @@ public class ProjetWebSocketServer extends WebSocketServer {
         successPkt.setSender(user);
         successPkt.setText("Bienvenue dans le salon " + code + " !");
         successPkt.setUserList(room.getMemberNames());
+        successPkt.setSalt(room.getSalt());
         conn.send(successPkt.toJson());
 
         // 2. Envoyer les messages de l'historique recent de ce salon
@@ -174,6 +175,7 @@ public class ProjetWebSocketServer extends WebSocketServer {
             joinedPkt.setSender(user);
             joinedPkt.setText(user + " a rejoint le salon.");
             joinedPkt.setUserList(room.getMemberNames());
+            joinedPkt.setSalt(room.getSalt());
             joinedPkt.setTimestamp(System.currentTimeMillis());
             room.broadcast(joinedPkt, conn);
         }

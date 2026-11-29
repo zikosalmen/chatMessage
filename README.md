@@ -334,9 +334,9 @@ Cette section explique avec des mots simples comment fonctionne le chiffrement d
 La clé de chiffrement **ne voyage jamais sur Internet**, n'est **jamais envoyée au serveur** et n'est **jamais enregistrée dans la base de données**. Elle est calculée localement et exclusivement dans la mémoire vive (RAM) du navigateur web de l'utilisateur.
 
 * **Le Secret de départ :** Le code du salon (par exemple `856-875`). C'est le mot de passe partagé uniquement entre les personnes autorisées dans le salon.
-* **L'Algorithme de Dérivation :** Le navigateur utilise la fonction standard **PBKDF2** (*Password-Based Key Derivation Function 2*) avec du hachage **SHA-256** et **100 000 itérations** de calcul mathématique.
-* **Le Sel Secret Client (Salt) :** Pour empêcher que quiconque connaissant le code du salon puisse générer la clé en dehors du site, un sel cryptographique secret (`CryptoChat_Static_Salt_2026_DAR_LSI3`) est incorporé directement dans le code JavaScript côté client.
-* **Le Résultat :** Une clé symétrique **AES-GCM de 256 bits** (`CryptoKey`), gérée directement par le moteur cryptographique matériel du navigateur via l'API standard `window.crypto.subtle`.
+* **Le Sel Aléatoire Unique par Salon (Salt) :** Chaque salon possède un sel cryptographique aléatoire de 128 bits (16 octets / 32 caractères hexadécimaux), généré par le générateur cryptographique matériel `SecureRandom` du serveur et **stocké localement sur le disque du serveur** (`storage/room_salts.properties`). Ce sel unique est transmis de façon transparente aux membres lors de la connexion au salon (`JOIN_SUCCESS`).
+* **L'Algorithme de Dérivation :** Le navigateur utilise la fonction standard **PBKDF2** (*Password-Based Key Derivation Function 2*) avec du hachage **SHA-256**, **100 000 itérations** de calcul mathématique et le sel aléatoire unique du salon.
+* **Le Résultat :** Une clé symétrique **AES-GCM de 256 bits** (`CryptoKey`), gérée directement par le moteur cryptographique matériel du navigateur via l'API standard `window.crypto.subtle`. Même si deux salons utilisaient un code similaire, leurs clés sont mathématiquement indépendantes et étanches grâce à l'unicité du sel aléatoire.
 
 ---
 
