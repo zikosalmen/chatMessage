@@ -1,0 +1,76 @@
+# =============================================================================
+# CryptoChat — Docker Compose (Déploiement VPS complet)
+# =============================================================================
+# Commandes :
+#   docker compose up -d          → Démarre l'application
+#   docker compose logs -f        → Voir les logs en temps réel
+#   docker compose down           → Arrête l'application
+#   docker compose restart        → Redémarre l'application
+#   docker compose pull && docker compose up -d  → Mise à jour
+# =============================================================================
+
+services:
+
+  # ─────────────────────────────────────────────────────
+  # CryptoChat — Application complète
+  # (Backend Java WebSocket + Frontend Vite.js via Nginx)
+  # ─────────────────────────────────────────────────────
+  cryptochat:
+    image: cryptochat:latest
+    # Si vous utilisez Docker Hub, remplacez par :
+    # image: votrenom/cryptochat:latest
+    build:
+      context: ..
+      dockerfile: docker-CryptoChat/Dockerfile
+      args:
+        # ── Supabase Cloud ──
+        # Ces variables sont "baked" dans le frontend au moment du build
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://zcfnwbaxmxrfbwdjsjde.supabase.co}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-sb_publishable_BouURl5omTYNsBuAquOW5A_igrGAa5F}
+        # ── WebSocket Java ──
+        # wss://VOTRE_DOMAINE/ws (via Nginx reverse proxy sur /ws)
+        # Exemple : wss://cryptochat.monserveur.com/ws
+        VITE_WS_URL: ${VITE_WS_URL:-}
+
+    container_name: cryptochat
+
+    # Mapping des ports :
+    #   80  → Application accessible dans le navigateur
+    #   8887 → WebSocket Java (accès direct, optionnel si Nginx est utilisé)
+    ports:
+      - "80:80"
+      - "8887:8887"
+
+    # Volume persistant pour les fichiers envoyés dans le chat
+    volumes:
+      - cryptochat_uploads:/app/storage/uploads
+
+    # Redémarre automatiquement si le conteneur plante
+    restart: unless-stopped
+
+    # Variables d'environnement runtime (serveur Java)
+    environment:
+      - PORT=8887
+      - TZ=Europe/Paris
+
+    # Journaux — limite la taille des logs Docker
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+    # Ressources limitées (adapté à un VPS 1 vCPU / 1 Go RAM)
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+# ─────────────────────────────────────────────────────
+# Volumes Docker persistants
+# ─────────────────────────────────────────────────────
+volumes:
+  cryptochat_uploads:
+    name: cryptochat_uploads
