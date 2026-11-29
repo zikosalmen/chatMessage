@@ -12,20 +12,12 @@
 
 ## 📑 Sommaire
 1. [Introduction et Vision du Projet](#1-introduction-et-vision-du-projet)
-2. [Analyse Détaillée des 7 Travaux Pratiques Académiques](#2-analyse-détaillée-des-7-travaux-pratiques-académiques)
-   - [TP 1 : Sockets en mode connecté TCP](#tp-1--sockets-en-mode-connecté-tcp)
-   - [TP 2 : Communication Client/Serveur par Objets (Sérialisation)](#tp-2--communication-clientserveur-par-objets-sérialisation)
-   - [TP 3 : Serveur Multithread et Concurrence](#tp-3--serveur-multithread-et-concurrence)
-   - [TP 4 : Sockets en mode non-connecté UDP et Diffusion (Chat)](#tp-4--sockets-en-mode-non-connecté-udp-et-diffusion-chat)
-   - [TP 5 : Invocations de Méthodes Distantes (Java RMI & JNDI)](#tp-5--invocations-de-méthodes-distantes-java-rmi--jndi)
-   - [TP 6 : Système Distribué Hétérogène avec CORBA & CosNaming](#tp-6--système-distribué-hétérogène-avec-corba--cosnaming)
-   - [TP 7 : Système Asynchrone à base de Messages (JMS & ActiveMQ)](#tp-7--système-asynchrone-à-base-de-messages-jms--activemq)
-3. [Bilan d'Intégration des TP : Appliqués à 100% vs Remplacés](#3-bilan-dintégration-des-tp--appliqués-à-100-vs-remplacés)
-   - [3.1 Les 4 TP Appliqués à 100% dans le Code (TP 1, TP 2, TP 3, TP 4)](#31-les-4-tp-appliqués-à-100-dans-le-code-tp-1-tp-2-tp-3-tp-4)
-   - [3.2 Les 3 TP Non Appliqués sous Forme Brute : Pourquoi & Technologies de Remplacement (TP 5, TP 6, TP 7)](#32-les-3-tp-non-appliqués-sous-forme-brute--pourquoi--technologies-de-remplacement-tp-5-tp-6-tp-7)
-   - [3.3 Tableau Synthétique Comparatif & Argumentaire de Soutenance](#33-tableau-synthétique-comparatif--argumentaire-de-soutenance)
-4. [Technologies des TP Appliquées dans CryptoChat](#4-technologies-des-tp-appliquées-dans-cryptochat)
-5. [Techniques Avancées du Projet en Général](#5-techniques-avancées-du-projet-en-général)
+2. [Bilan d'Intégration des TP : Appliqués à 100% vs Remplacés](#2-bilan-dintégration-des-tp--appliqués-à-100-vs-remplacés)
+   - [2.1 Les 4 TP Appliqués à 100% dans le Code (TP 1, TP 2, TP 3, TP 4)](#21-les-4-tp-appliqués-à-100-dans-le-code-tp-1-tp-2-tp-3-tp-4)
+   - [2.2 Les 3 TP Non Appliqués sous Forme Brute : Pourquoi & Technologies de Remplacement (TP 5, TP 6, TP 7)](#22-les-3-tp-non-appliqués-sous-forme-brute--pourquoi--technologies-de-remplacement-tp-5-tp-6-tp-7)
+   - [2.3 Tableau Synthétique Comparatif & Argumentaire de Soutenance](#23-tableau-synthétique-comparatif--argumentaire-de-soutenance)
+3. [Technologies des TP Appliquées dans CryptoChat](#3-technologies-des-tp-appliquées-dans-cryptochat)
+4. [Techniques Avancées du Projet en Général](#4-techniques-avancées-du-projet-en-général)
    - [A. Chiffrement de Bout en Bout (E2EE) AES-GCM 256 bits](#a-chiffrement-de-bout-en-bout-e2ee-aes-gcm-256-bits)
    - [B. Persistance Cloud Hybride & Multi-Réseaux (Supabase & PostgreSQL)](#b-persistance-cloud-hybride--multi-réseaux-supabase--postgresql)
    - [C. Relais Cloud Serverless Vercel (Edge & Serverless Relay)](#c-relais-cloud-serverless-vercel-edge--serverless-relay)
@@ -33,8 +25,9 @@
    - [E. Authentification & Sécurité des Sessions Utilisateur](#e-authentification--sécurité-des-sessions-utilisateur)
    - [F. Design System Apple Glassmorphism (iOS / macOS HIG)](#f-design-system-apple-glassmorphism-ios--macos-hig)
    - [G. Architecture Propre (Clean Architecture de Robert C. Martin)](#g-architecture-propre-clean-architecture-de-robert-c-martin)
-6. [Architecture Globale du Système (Diagrammes)](#6-architecture-globale-du-système-diagrammes)
-7. [Guide de Démarrage et Déploiement](#7-guide-de-démarrage-et-déploiement)
+5. [Architecture Globale du Système (Diagrammes)](#5-architecture-globale-du-système-diagrammes)
+6. [Guide de Démarrage et Déploiement](#6-guide-de-démarrage-et-déploiement)
+7. [Fonctionnement Détaillé du Chiffrement de Bout en Bout (E2EE)](#7-fonctionnement-détaillé-du-chiffrement-de-bout-en-bout-e2ee)
 
 ---
 
@@ -50,78 +43,7 @@ L'objectif majeur est de concilier la **rigueur académique des systèmes distri
 
 ---
 
-## 2. Analyse Détaillée des 7 Travaux Pratiques Académiques
-
-Le cursus de Travaux Pratiques de DAR aborde de manière progressive les piliers de l'ingénierie des systèmes distribués :
-
-### TP 1 : Sockets en mode connecté TCP
-- **Thématique :** Communication point-à-point fiable et orientée connexion.
-- **Concepts clés :** 
-  - Négociation en 3 temps (*Three-Way Handshake* : `SYN`, `SYN-ACK`, `ACK`).
-  - Primitives Java : `ServerSocket`, `Socket`, `accept()`, `bind()`, `connect()`.
-  - Flux de données typées : `DataInputStream`, `DataOutputStream`.
-  - Résolution d'adresses : `localhost`, `127.0.0.1`, `InetAddress`, `InetSocketAddress`.
-- **Activités réalisées :**
-  - *Activité 1-1 :* Première liaison client/serveur, écoute sur le port `1234`, attente bloquante et fermeture propre.
-  - *Activité 1-2 :* Service de calculatrice interactive (multiplication par 5) avec transmission de flux typés en boucle jusqu'à saisie d'une sentinelle `0`.
-  - *Activité 1-3 :* Déploiement sur machines distinctes d'un même réseau local et menu à 4 opérations arithmétiques (+, -, *, /).
-
-### TP 2 : Communication Client/Serveur par Objets (Sérialisation)
-- **Thématique :** Échange de structures complexes et persistance éphémère d'états d'objets sur le réseau.
-- **Concepts clés :**
-  - Sérialisation binaire d'objets Java via l'interface marqueur `java.io.Serializable`.
-  - Flux d'objets réseau : `ObjectInputStream` (*deserialization / unmarshalling*) et `ObjectOutputStream` (*serialization / marshalling*).
-  - Contrôle de version via `serialVersionUID`.
-  - Gestion des types non sérialisables (`transient`).
-
-### TP 3 : Serveur Multithread et Concurrence
-- **Thématique :** Prise en charge simultanée de multiples clients sans blocage.
-- **Concepts clés :**
-  - Architecture multithreadée avec séparation du thread d'écoute (`ServerSocket.accept()`) et des threads de traitement (`ClientProcess extends Thread` ou `implements Runnable`).
-  - Gestion des ressources critiques partagées et prévention des *Race Conditions*.
-  - Primitives de synchronisation : blocs `synchronized`, verrous mutuels (*Mutex*), compteurs atomiques.
-  - Identification et traçabilité des clients connectés (adresse IP, port éphémère, numéro d'ordre de connexion).
-
-### TP 4 : Sockets en mode non-connecté UDP et Diffusion (Chat)
-- **Thématique :** Communication légère par datagrammes et diffusion collective (*Broadcast / Multicast applicatif*).
-- **Concepts clés :**
-  - Protocole non-connecté : absence de circuit virtuel, pas d'`accept()` ni de `connect()`.
-  - Primitives Java : `DatagramSocket` et `DatagramPacket` encapsulant charge utile, adresse IP et port destinataire.
-  - Maintien d'une table des clients actifs (`List<SocketAddress>`) côté serveur.
-  - Mécanisme de diffusion (*Broadcasting*) : retransmission d'un message reçu à tous les clients connectés, à l'exception de l'expéditeur.
-  - Client concurrent à double thread : un thread pour la saisie clavier/émission et un thread d'écoute permanent (`socket.receive()`).
-
-### TP 5 : Invocations de Méthodes Distantes (Java RMI & JNDI)
-- **Thématique :** Appel de procédure/méthode distante transparent dans un environnement objet distribué.
-- **Concepts clés :**
-  - Architecture en 3 couches RMI : Couche Application (Stubs & Skeletons / Dispatchers), Couche de Référence Distante (RRL), Couche Transport (protocole JRMP sur TCP/IP).
-  - Contrats d'interfaces distantes étendant `java.rmi.Remote` et propageant `RemoteException`.
-  - Servants dérivant de `UnicastRemoteObject`.
-  - Sémantique de passage de paramètres : passage par référence pour les objets distants (retour d'un Stub dynamique) vs passage par valeur pour les DTOs métier (`Serializable`).
-  - Annuaire de nommage : `RMIRegistry` (port 1099), `Naming.rebind()`, `Naming.lookup()`.
-  - Intégration de l'interface standard **JNDI** (`javax.naming.InitialContext`).
-
-### TP 6 : Système Distribué Hétérogène avec CORBA & CosNaming
-- **Thématique :** Interopérabilité entre langages et systèmes d'exploitation différents via un middleware normalisé.
-- **Concepts clés :**
-  - Langage de définition d'interfaces neutre **OMG IDL** (`Banque.idl`), structures (`struct`), séquences (`sequence`).
-  - Compilateur IDL (`idlj -fall -v`) générant Stubs clients, Squelettes POA (`IBanqueRemotePOA`), Helpers et Holders.
-  - Bus logiciel **ORB** (*Object Request Broker*) et protocole d'interconnexion **IIOP** (*Internet Inter-ORB Protocol*).
-  - Modèle d'adaptation d'objets portables (**POA** - *Portable Object Adapter*).
-  - Service de nommage standardisé CORBA **CosNaming** accessible via JNDI sur `iiop://localhost:900`.
-
-### TP 7 : Système Asynchrone à base de Messages (JMS & ActiveMQ)
-- **Thématique :** Découplage temporel et spatial entre producteurs et consommateurs d'événements.
-- **Concepts clés :**
-  - Middleware orienté messages (**MOM** - *Message-Oriented Middleware*) avec **Apache ActiveMQ** (broker embarqué `EmbeddedActiveMQ` et broker autonome).
-  - Modèle **Publish/Subscribe (Topics)** : diffusion d'un message à tous les abonnés connectés au sujet.
-  - API standard `javax.jms.*` : `ConnectionFactory`, `Connection`, `Session`, `Topic`, `MessageProducer`, `MessageConsumer`.
-  - Réception asynchrone non-bloquante pilotée par événements via l'interface `MessageListener`.
-  - Supervision et administration via console Web (`http://localhost:8161/admin`).
-
----
-
-## 3. Bilan d'Intégration des TP : Appliqués à 100% vs Remplacés
+## 2. Bilan d'Intégration des TP : Appliqués à 100% vs Remplacés
 
 Pour garantir une rigueur et une honnêteté académique totales lors de l'évaluation du projet, le tableau de bord ci-dessous distingue clairement :
 - **Les 4 TP appliqués à 100% directement dans le code source** (avec du code Java natif exécuté).
@@ -129,7 +51,7 @@ Pour garantir une rigueur et une honnêteté académique totales lors de l'éval
 
 ---
 
-### 3.1 Les 4 TP Appliqués à 100% dans le Code
+### 2.1 Les 4 TP Appliqués à 100% dans le Code
 
 Ces travaux pratiques sont directement implémentés dans le code source de l'application :
 
@@ -162,7 +84,7 @@ Ces travaux pratiques sont directement implémentés dans le code source de l'ap
 
 ---
 
-### 3.2 Les 3 TP Non Appliqués sous Forme Brute : Pourquoi & Technologies de Remplacement
+### 2.2 Les 3 TP Non Appliqués sous Forme Brute : Pourquoi & Technologies de Remplacement
 
 Ces 3 technologies de laboratoire (conçues pour des réseaux locaux fermés dans les années 1990/2000) ne sont **pas exécutables sous leur syntaxe brute** dans une application moderne accessible sur smartphone et Internet. Elles ont été **remplacées par leurs équivalents industriels actuels** :
 
@@ -193,7 +115,7 @@ Ces 3 technologies de laboratoire (conçues pour des réseaux locaux fermés dan
 
 ---
 
-### 3.3 Tableau Synthétique Comparatif & Argumentaire de Soutenance
+### 2.3 Tableau Synthétique Comparatif & Argumentaire de Soutenance
 
 | N° TP | Sujet Académique | Statut dans CryptoChat | Code Brut du TP (Non utilisé) | Technologie Moderne de Remplacement | Fichiers CryptoChat |
 | :---: | :--- | :---: | :--- | :--- | :--- |
@@ -210,7 +132,7 @@ Ces 3 technologies de laboratoire (conçues pour des réseaux locaux fermés dan
 
 ---
 
-## 4. Technologies des TP Appliquées dans CryptoChat
+## 3. Technologies des TP Appliquées dans CryptoChat
 
 ### 1. Sockets TCP & WebSockets (Héritage TP 1 & TP 3)
 - Le backend Java s'appuie sur la bibliothèque standard `org.java_websocket.server.WebSocketServer`.
@@ -250,7 +172,7 @@ Ces 3 technologies de laboratoire (conçues pour des réseaux locaux fermés dan
 
 ---
 
-## 5. Techniques Avancées du Projet en Général
+## 4. Techniques Avancées du Projet en Général
 
 Au-delà des notions académiques fondamentales des TPs, **CryptoChat** intègre les technologies professionnelles de l'état de l'art du développement web moderne et de la sécurité des systèmes d'information :
 
@@ -323,7 +245,7 @@ frontend/src/
 
 ---
 
-## 6. Architecture Globale du Système (Diagrammes)
+## 5. Architecture Globale du Système (Diagrammes)
 
 ### Diagramme de Flux de Données et de Chiffrement
 
@@ -348,7 +270,7 @@ sequenceDiagram
 
 ---
 
-## 7. Guide de Démarrage et Déploiement
+## 6. Guide de Démarrage et Déploiement
 
 ### Option A : Déploiement Cloud (Production)
 L'application est pré-configurée et déployée sur :
@@ -385,3 +307,93 @@ Le projet **CryptoChat** démontre la maîtrise complète des concepts enseigné
 1. **Couche Transport & Sockets :** Maîtrise des protocoles connectés TCP (TP1/TP3) et des topologies de diffusion (TP4).
 2. **Couche Middleware :** Transposition moderne des principes de sérialisation (TP2), d'invocations distantes (TP5/TP6) et de Publish/Subscribe (TP7).
 3. **Sécurité & Résilience :** Chiffrement E2EE de bout en bout, tolérance aux pannes et adaptabilité réseau dynamique (Local WebSocket / Cloud Serverless).
+
+---
+
+## 7. Fonctionnement Détaillé du Chiffrement de Bout en Bout (E2EE)
+
+Cette section explique avec des mots simples comment fonctionne le chiffrement de bout en bout (**E2EE — End-to-End Encryption**) dans CryptoChat, comment et où les clés sont générées, et comment le destinataire parvient à déchiffrer chaque message.
+
+---
+
+### 1. Où et Comment la Clé est-elle Générée ? (Côté Client)
+
+La clé de chiffrement **ne voyage jamais sur Internet**, n'est **jamais envoyée au serveur** et n'est **jamais enregistrée dans la base de données**. Elle est calculée localement et exclusivement dans la mémoire vive (RAM) du navigateur web de l'utilisateur.
+
+* **Le Secret de départ :** Le code du salon (par exemple `856-875`). C'est le mot de passe partagé uniquement entre les personnes autorisées dans le salon.
+* **L'Algorithme de Dérivation :** Le navigateur utilise la fonction standard **PBKDF2** (*Password-Based Key Derivation Function 2*) avec du hachage **SHA-256** et **100 000 itérations** de calcul mathématique.
+* **Le Sel Secret Client (Salt) :** Pour empêcher que quiconque connaissant le code du salon puisse générer la clé en dehors du site, un sel cryptographique secret (`CryptoChat_Static_Salt_2026_DAR_LSI3`) est incorporé directement dans le code JavaScript côté client.
+* **Le Résultat :** Une clé symétrique **AES-GCM de 256 bits** (`CryptoKey`), gérée directement par le moteur cryptographique matériel du navigateur via l'API standard `window.crypto.subtle`.
+
+---
+
+### 2. Les 3 Données Indispensables pour Déchiffrer un Message
+
+Pour déchiffrer un message chiffré en **AES-GCM 256 bits**, il faut obligatoirement réunir **trois éléments précis** :
+
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│               LES 3 CLÉS NÉCESSAIRES AU DÉCHIFFREMENT                 │
+├────────────────────────────────────────────────────────────────────────┤
+│ 1. La Clé Dérivée (256 bits)  : Code du Salon + Salt Client + PBKDF2   │
+│ 2. Le Vecteur d'Init. (IV)    : 12 octets uniques par message          │
+│ 3. Le Ciphertext + Tag d'Auth : Texte chiffré + 16 octets d'intégrité  │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **La Clé Secrète Dérivée (256 bits) :**
+   Calculée localement à partir du code du salon et du sel client. Sans cette clé exacte, il est mathématiquement impossible de lire le message.
+2. **Le Vecteur d'Initialisation (IV — 12 octets / 96 bits) :**
+   Un nombre aléatoire unique généré par l'expéditeur pour chaque nouveau message (`window.crypto.getRandomValues`). L'expéditeur place ces 12 octets au tout début du message envoyé. Le destinataire extrait ces 12 premiers octets pour initialiser le déchiffrement.
+3. **Le Tag d'Authentification (16 octets / 128 bits) :**
+   Le mode **GCM** (*Galois/Counter Mode*) est un chiffrement authentifié. En plus du texte chiffré, il produit une signature d'intégrité de 16 octets. Lors du déchiffrement, le navigateur vérifie qu'aucun bit du message n'a été modifié en cours de route. Si un pirate ou le serveur a altéré ne serait-ce qu'une seule lettre, le déchiffrement échoue immédiatement (*OperationError*).
+
+---
+
+### 3. Le Parcours Complet d'un Message (Émetteur ➡️ Cloud ➡️ Récepteur)
+
+```mermaid
+flowchart TD
+    subgraph EMETTEUR ["📱 CÔTÉ ÉMETTEUR (Alice)"]
+        A1["1. Saisie du texte clair : 'Bonjour'"] --> A2["2. Dérivation de la clé : PBKDF2(Code + Salt)"]
+        A2 --> A3["3. Génération aléatoire d'un IV (12 octets)"]
+        A3 --> A4["4. Chiffrement AES-GCM 256 bits"]
+        A4 --> A5["5. Assemblage : IV (12o) + Texte Chiffré + Tag (16o) en Base64"]
+    end
+
+    subgraph CLOUD ["☁️ TRANSIT CLOUD & STOCKAGE (Zero-Knowledge)"]
+        C1["Serveur Java WebSocket / Supabase PostgreSQL"]
+        C2["Stocke uniquement la chaîne Base64 incompréhensible :<br/>'Gdc1IdKdm2YMxGckoidT8D3yOuhbOj...'"]
+    end
+
+    subgraph RECEPTEUR ["💻 CÔTÉ RÉCEPTEUR (Bob)"]
+        R1["6. Réception de la chaîne Base64 via WebSocket/Realtime"]
+        R2["7. Découpage : 12 premiers octets = IV | Reste = Ciphertext + Tag"]
+        R3["8. Dérivation locale de la même clé : PBKDF2(Code + Salt)"]
+        R4["9. Déchiffrement : window.crypto.subtle.decrypt()"]
+        R5["10. Vérification du Tag d'intégrité réussie"]
+        R6["11. Affichage du texte clair 'Bonjour' dans la bulle"]
+    end
+
+    A5 -->|Envoi sur le réseau| C1
+    C1 --> C2
+    C2 -->|Notification push temps réel| R1
+    R1 --> R2
+    R2 --> R3
+    R3 --> R4
+    R4 --> R5
+    R5 --> R6
+
+    style EMETTEUR fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#e2e8f0
+    style CLOUD fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#e2e8f0
+    style RECEPTEUR fill:#0f172a,stroke:#10b981,stroke-width:2px,color:#e2e8f0
+```
+
+---
+
+### 4. Pourquoi la Base de Données et le Serveur ne Peuvent Rien Lire ?
+
+* **Principe du Zéro-Connaissance (*Zero-Knowledge*) :**
+  Même si le serveur connaît le code du salon (ex: `856-875`) pour acheminer les messages vers les bons participants, le serveur et la base de données ne possèdent pas le moteur de déchiffrement du navigateur.
+* **Sécurité des Données au Repos (*Data-at-Rest*) :**
+  Dans la base Supabase, la colonne `content` ne contient que des chaînes de caractères chiffrées indéchiffrables. En cas d'intrusion ou de fuite de la base de données, la vie privée des utilisateurs est 100% préservée : aucun message ne peut être lu sans le client officiel et ses clés éphémères en mémoire vive.
