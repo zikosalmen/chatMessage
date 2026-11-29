@@ -81,7 +81,7 @@ export default async function handler(req, res) {
 
     const memoryMessages = globalThis._cryptoChatRooms.get(roomCode) || [];
 
-    // Essayer de récupérer également depuis Supabase via la clé secrète (serveur Node.js = zéro 401)
+    // Essayer de récupérer également depuis Supabase via la clé secrète (relais Cloud sécurisé)
     let dbMessages = [];
     try {
       const response = await fetch(

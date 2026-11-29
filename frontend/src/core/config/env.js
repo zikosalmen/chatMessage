@@ -11,12 +11,22 @@ const win = typeof window !== 'undefined' ? window : { location: { protocol: 'ht
 function resolveWsUrl() {
   const defined = (typeof __WS_URL__ !== 'undefined' && __WS_URL__) ? __WS_URL__ : (metaEnv.VITE_WS_URL || '');
 
-  // N'utiliser une URL WebSocket que si elle est explicitement sécurisée WSS (ex: wss://mondomaine.com)
-  if (defined && defined.trim().startsWith('wss://')) {
+  // 1. URL WebSocket explicitement configurée
+  if (defined && defined.trim()) {
     return defined.trim();
   }
 
-  // Sur Vercel (Production Cloud) : WebSocket local désactivé, Supabase Realtime assure 100% du temps réel
+  // 2. Détection automatique du mode Local (localhost / 127.0.0.1) :
+  // Le frontend se connecte directement au serveur backend Java natif (Port 8887)
+  if (typeof window !== 'undefined' && window.location) {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return `ws://${host}:8887`;
+    }
+  }
+
+  // 3. En production Cloud (ex: https://cryptochat.salmen-cloud.site) :
+  // Supabase Realtime assure la communication temps réel multi-appareils sans socket local
   return '';
 }
 

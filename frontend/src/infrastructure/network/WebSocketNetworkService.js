@@ -15,7 +15,7 @@ export class WebSocketNetworkService {
     this._disabled = !this.url || !this.url.trim();
     if (this._disabled) {
       console.info(
-        '%c🌐 [CryptoChat] Mode Cloud Vercel détecté — WebSocket Java désactivé. Supabase Realtime assure le temps réel multi-appareils.',
+        '%c🌐 [CryptoChat] Mode Cloud Haute Disponibilité — Supabase Realtime assure le temps réel multi-appareils.',
         'background: #0c1a2e; color: #38bdf8; font-weight: bold; font-size: 11px; padding: 4px 8px; border-radius: 4px;'
       );
     }

@@ -1,8 +1,0 @@
-**/node_modules
-**/target
-**/*.class
-**/.env
-**/.git
-**/dist
-**/storage/uploads/*
-!**/storage/uploads/.gitkeep

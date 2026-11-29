@@ -195,7 +195,7 @@ Toutes les communications textuelles bénéficient d'une cryptographie de niveau
 - **Politiques de Sécurité RLS (*Row Level Security*) :** Contrôle granulaire des accès aux tables en lecture et en écriture.
 
 ### C. Relais Cloud Serverless Vercel (Edge & Serverless Relay)
-- Afin de permettre à deux utilisateurs situés sur deux réseaux physiquement isolés (ex. **smartphone en 4G/5G** et **PC portable en Wi-Fi**) de communiquer sans configuration de routeur (*port forwarding*, NAT traversal), CryptoChat intègre un relais serverless Node.js déployé sur Vercel :
+- Afin de permettre à deux utilisateurs situés sur deux réseaux physiquement isolés (ex. **smartphone en 4G/5G** et **PC portable en Wi-Fi**) de communiquer sans configuration de routeur (*port forwarding*, NAT traversal), CryptoChat intègre un relais cloud haute disponibilité déployé sur l'infrastructure Vercel & Supabase :
   - `POST /api/messages` : enregistrement et diffusion temps réel multi-instances.
   - `GET /api/messages?room=XXX-XXX` : consultation instantanée avec tri chronologique.
   - `DELETE /api/rooms` : suppression sécurisée et durable de l'historique d'un salon.
@@ -272,21 +272,46 @@ sequenceDiagram
 
 ## 6. Guide de Démarrage et Déploiement
 
-### Déploiement Cloud en Production (Vercel & Supabase)
-L'application est entièrement hébergée en mode Cloud haute disponibilité :
+### Option A : Exécution en Local avec le Backend Java Natif (Scripts .bat)
+
+Pour faire tourner le backend Java natif et tester l'application sur votre machine en local :
+
+#### 1. Démarrer le Serveur Backend Java (Port TCP 8887)
+Double-cliquez sur le script :
+👉 **`run-backend.bat`**
+*(ou exécutez `.\run-backend.bat` dans un terminal)*.  
+Le script compile automatiquement avec Maven si nécessaire et lance le serveur WebSocket Java autonome :
+```
+[ProjetServerMain] Serveur WebSocket Java demarre sur le port 8887 (RFC 6455).
+```
+
+#### 2. Démarrer le Frontend Web (Port 5173)
+Double-cliquez sur le script :
+👉 **`run-frontend.bat`**
+*(ou exécutez `.\run-frontend.bat` dans un terminal)*.  
+Le script installe les dépendances si nécessaire et ouvre le serveur de développement local :
+```
+VITE v5.4.11  ready in 300 ms
+➜  Local:   http://localhost:5173/
+```
+
+Ouvrez votre navigateur sur **`http://localhost:5173`**. Le client web se connecte automatiquement au serveur backend Java natif sur `ws://localhost:8887`. Vous pouvez ouvrir deux onglets pour tester la messagerie en direct.
+
+---
+
+### Option B : Déploiement Cloud en Production (Vercel & Supabase)
+L'application est entièrement hébergée et accessible en ligne sans aucune installation :
 - **URL Publique de Production :** [https://cryptochat.salmen-cloud.site](https://cryptochat.salmen-cloud.site)
 - **Base de Données & Temps Réel :** Connecté au cluster Supabase Cloud `zcfnwbaxmxrfbwdjsjde`.
-- **Relais Serverless :** Fonctions Edge Vercel (`api/messages.js`, `api/rooms.js`).
-- **Accessibilité :** Directement accessible depuis n'importe quel navigateur (ordinateur, tablette, smartphone en Wi-Fi ou 4G/5G) sans installation.
+- **Accessibilité :** Directement accessible depuis n'importe quel navigateur (ordinateur, tablette, smartphone en Wi-Fi ou 4G/5G).
 
-### Déploiement Continu (CI/CD Automatique)
-Toute modification poussée sur la branche `main` du dépôt GitHub est automatiquement construite et déployée sur Vercel :
+#### Déploiement Continu (CI/CD Automatique)
+Toute modification poussée sur le dépôt GitHub est automatiquement construite et déployée sur Vercel :
 ```bash
 git add -A
 git commit -m "Mise à jour CryptoChat"
-git push origin main
+git push origin <branche>
 ```
-Le pipeline Vercel prend en charge la compilation du frontend Vite et le routage des endpoints d'API serverless.
 
 ---
 
