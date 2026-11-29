@@ -72,15 +72,33 @@ function _isDuplicateMessage(roomCode, { id, sender, text, content, fileName, ti
   // 1. Détection par ID unique Supabase
   if (id && seen.has(`id:${id}`)) return true;
 
-  // 2. Détection par contenu (texte clair, ciphertext ou nom de fichier) + expéditeur + tranche 5s
-  const payload = (fileName || text || content || '').trim();
-  const timeBucket = Math.floor((timestamp || Date.now()) / 5000);
+  const s = (sender || '').trim().toLowerCase();
+  const fn = (fileName || '').trim().toLowerCase();
+  const txt = (text || content || '').trim();
+  const ts = timestamp || Date.now();
 
-  if (payload && sender) {
-    const baseKey = `c:${sender}:${payload}`;
+  // 2. Détection pour les photos et fichiers : même expéditeur + même nom de fichier (fenêtre de 120s)
+  if (fn && s) {
+    const fileBucket = Math.floor(ts / 30000);
+    const fileKey = `f:${s}:${fn}`;
+    if (seen.has(`${fileKey}:${fileBucket}`) ||
+        seen.has(`${fileKey}:${fileBucket - 1}`) ||
+        seen.has(`${fileKey}:${fileBucket + 1}`) ||
+        seen.has(`${fileKey}:${fileBucket - 2}`) ||
+        seen.has(`${fileKey}:${fileBucket + 2}`)) {
+      return true;
+    }
+  }
+
+  // 3. Détection par contenu texte (texte clair ou ciphertext) + expéditeur (fenêtre de 30s)
+  if (txt && s) {
+    const timeBucket = Math.floor(ts / 10000);
+    const baseKey = `c:${s}:${txt}`;
     if (seen.has(`${baseKey}:${timeBucket}`) ||
         seen.has(`${baseKey}:${timeBucket - 1}`) ||
-        seen.has(`${baseKey}:${timeBucket + 1}`)) {
+        seen.has(`${baseKey}:${timeBucket + 1}`) ||
+        seen.has(`${baseKey}:${timeBucket - 2}`) ||
+        seen.has(`${baseKey}:${timeBucket + 2}`)) {
       return true;
     }
   }
@@ -95,11 +113,58 @@ function _registerMessage(roomCode, { id, sender, text, content, fileName, times
 
   if (id) seen.add(`id:${id}`);
 
-  const payload = (fileName || text || content || '').trim();
-  const timeBucket = Math.floor((timestamp || Date.now()) / 5000);
-  if (payload && sender) {
-    seen.add(`c:${sender}:${payload}:${timeBucket}`);
+  const s = (sender || '').trim().toLowerCase();
+  const fn = (fileName || '').trim().toLowerCase();
+  const txt = (text || content || '').trim();
+  const now = timestamp || Date.now();
+
+  if (fn && s) {
+    const fileBucket = Math.floor(now / 30000);
+    seen.add(`f:${s}:${fn}:${fileBucket}`);
   }
+
+  if (txt && s) {
+    const timeBucket = Math.floor(now / 10000);
+    seen.add(`c:${s}:${txt}:${timeBucket}`);
+  }
+}
+
+/**
+ * Vérifie si un message est déjà présent dans la liste des messages d'un salon.
+ * Évite tout doublon entre affichage optimiste, WebSocket Java et Supabase Realtime.
+ */
+function isMessageAlreadyInRoom(room, msg) {
+  if (!room || !room.messages || !room.messages.length) return false;
+  const msgText = (msg.text || '').trim();
+  const msgFileName = (msg.fileName || '').trim().toLowerCase();
+  const msgSender = (msg.sender || '').trim().toLowerCase();
+  const msgId = msg._id || msg.id || null;
+  const msgTs = msg.timestamp || Date.now();
+
+  return room.messages.some(m => {
+    // 1. Même identifiant unique
+    if (msgId && (m._id === msgId || m.id === msgId)) return true;
+
+    // 2. Même photo ou fichier (même nom de fichier + même expéditeur dans un intervalle de 120s)
+    if (msgFileName && m.fileName) {
+      if (m.fileName.trim().toLowerCase() === msgFileName &&
+          (m.sender || '').trim().toLowerCase() === msgSender &&
+          Math.abs((m.timestamp || 0) - msgTs) < 120000) {
+        return true;
+      }
+    }
+
+    // 3. Même message texte (même texte + même expéditeur dans un intervalle de 30s)
+    if (msgText && m.text && !msgFileName && !m.fileName) {
+      if (m.text.trim() === msgText &&
+          (m.sender || '').trim().toLowerCase() === msgSender &&
+          Math.abs((m.timestamp || 0) - msgTs) < 30000) {
+        return true;
+      }
+    }
+
+    return false;
+  });
 }
 
 function _resetSeenForRoom(roomCode) {
@@ -731,6 +796,11 @@ networkService.onMessage(async (packet) => {
       RoomMessagesCache.saveMessage(code, displayPacket);
 
       if (state.rooms[code]) {
+        // Détection de doublons (déjà présent en mémoire ou déjà vu)
+        if (isMessageAlreadyInRoom(state.rooms[code], displayPacket)) {
+          break;
+        }
+
         const dedup = {
           id: packet._id || null,
           sender: packet.sender,
@@ -740,19 +810,13 @@ networkService.onMessage(async (packet) => {
         if (_isDuplicateMessage(code, dedup)) break;
         _registerMessage(code, dedup);
 
-        const exists = state.rooms[code].messages.some(m =>
-          (m._id && packet._id && m._id === packet._id) ||
-          (m.sender === displayPacket.sender && m.text === displayPacket.text && Math.abs((m.timestamp || 0) - (displayPacket.timestamp || 0)) < 5000)
-        );
-        if (!exists) {
-          state.rooms[code].messages.push(displayPacket);
-          if (state.activeRoomCode === code) {
-            appendChatMessage(displayPacket);
-          } else {
-            state.rooms[code].unread = (state.rooms[code].unread || 0) + 1;
-            renderRoomsList();
-            showToast(`Nouveau message de ${packet.sender}`, 'info');
-          }
+        state.rooms[code].messages.push(displayPacket);
+        if (state.activeRoomCode === code) {
+          appendChatMessage(displayPacket);
+        } else {
+          state.rooms[code].unread = (state.rooms[code].unread || 0) + 1;
+          renderRoomsList();
+          showToast(`Nouveau message de ${packet.sender}`, 'info');
         }
       }
       break;
@@ -772,20 +836,28 @@ networkService.onMessage(async (packet) => {
       RoomMessagesCache.saveMessage(code, packet);
 
       if (state.rooms[code]) {
-        const exists = state.rooms[code].messages.some(m =>
-          m.sender === packet.sender && m.fileName === packet.fileName &&
-          (Math.abs((m.timestamp || 0) - (packet.timestamp || 0)) < 3000)
-        );
-        if (!exists) {
-          state.rooms[code].messages.push(packet);
-          if (state.activeRoomCode === code) {
-            if (isPhoto) appendPhotoMessage(packet);
-            else appendFileMessage(packet);
-          } else {
-            state.rooms[code].unread = (state.rooms[code].unread || 0) + 1;
-            renderRoomsList();
-            showToast(`${packet.sender} a partagé ${isPhoto ? 'une photo' : 'un fichier'}`, 'info');
-          }
+        // Détection de doublons (déjà présent en mémoire ou déjà vu)
+        if (isMessageAlreadyInRoom(state.rooms[code], packet)) {
+          break;
+        }
+
+        const dedup = {
+          id: packet._id || null,
+          sender: packet.sender,
+          fileName: packet.fileName || null,
+          timestamp: packet.timestamp || Date.now()
+        };
+        if (_isDuplicateMessage(code, dedup)) break;
+        _registerMessage(code, dedup);
+
+        state.rooms[code].messages.push(packet);
+        if (state.activeRoomCode === code) {
+          if (isPhoto) appendPhotoMessage(packet);
+          else appendFileMessage(packet);
+        } else {
+          state.rooms[code].unread = (state.rooms[code].unread || 0) + 1;
+          renderRoomsList();
+          showToast(`${packet.sender} a partagé ${isPhoto ? 'une photo' : 'un fichier'}`, 'info');
         }
       }
       break;
@@ -920,15 +992,23 @@ async function loadRoomHistoryFromSupabase(roomCode) {
         };
       }
 
+      if (isMessageAlreadyInRoom(state.rooms[cleanCode], packet)) {
+        continue;
+      }
+
       newMessages.push(packet);
       RoomMessagesCache.saveMessage(cleanCode, packet);
     }
 
     if (newMessages.length > 0) {
       const currentMessages = state.rooms[cleanCode].messages || [];
-      const merged = [...currentMessages, ...newMessages].sort(
-        (a, b) => (a.timestamp || 0) - (b.timestamp || 0)
-      );
+      const merged = [...currentMessages];
+      for (const msg of newMessages) {
+        if (!isMessageAlreadyInRoom({ messages: merged }, msg)) {
+          merged.push(msg);
+        }
+      }
+      merged.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
       state.rooms[cleanCode].messages = filterPresenceSequence(merged);
 
       if (state.activeRoomCode === cleanCode) {
@@ -1115,8 +1195,16 @@ async function renderActiveRoom() {
   const room = state.rooms[state.activeRoomCode];
   if (!room) return;
 
+  // Déduplication stricte de tous les messages en mémoire (nettoie tout doublon résiduel)
+  const uniqueMessages = [];
+  for (const m of (room.messages || [])) {
+    if (!isMessageAlreadyInRoom({ messages: uniqueMessages }, m)) {
+      uniqueMessages.push(m);
+    }
+  }
+
   // Filtrage strict : garantir l'alternance JOIN -> LEAVE pour chaque utilisateur
-  room.messages = filterPresenceSequence(room.messages);
+  room.messages = filterPresenceSequence(uniqueMessages);
 
   currentRoomCodeEl.textContent = room.code;
   if (state.currentUser) {
@@ -1677,7 +1765,10 @@ function subscribeRoomRealtime(roomCode) {
   const cleanCode = (roomCode || '').trim().toUpperCase();
   realtimeService.subscribeToRoom(cleanCode, async (row) => {
     // Ignorer les messages que j'ai moi-même envoyés (déjà rendus de façon optimiste)
-    if (state.currentUser && row.sender_username === state.currentUser.username) return;
+    if (state.currentUser && row.sender_username &&
+        row.sender_username.toLowerCase() === state.currentUser.username.toLowerCase()) {
+      return;
+    }
 
     const rowTimestamp = new Date(row.created_at).getTime();
     const room = state.rooms[cleanCode];
@@ -1724,8 +1815,16 @@ function subscribeRoomRealtime(roomCode) {
         fileType: row.file_type || row.fileType || 'image/jpeg',
         data: mediaContent,
         timestamp: rowTimestamp,
-        fromHistory: false
+        fromHistory: false,
+        _id: row.id || null
       };
+      if (isMessageAlreadyInRoom(room, packet)) return;
+      _registerMessage(cleanCode, {
+        id: row.id || null,
+        sender: packet.sender,
+        fileName: packet.fileName,
+        timestamp: rowTimestamp
+      });
     } else if (isFile) {
       packet = {
         type: 'FILE_MESSAGE',
@@ -1736,8 +1835,16 @@ function subscribeRoomRealtime(roomCode) {
         fileType: row.file_type || row.fileType || 'application/octet-stream',
         data: mediaContent,
         timestamp: rowTimestamp,
-        fromHistory: false
+        fromHistory: false,
+        _id: row.id || null
       };
+      if (isMessageAlreadyInRoom(room, packet)) return;
+      _registerMessage(cleanCode, {
+        id: row.id || null,
+        sender: packet.sender,
+        fileName: packet.fileName,
+        timestamp: rowTimestamp
+      });
     } else {
       // Message texte — déchiffrement si nécessaire
       let displayText = row.content || '';
@@ -1750,20 +1857,6 @@ function subscribeRoomRealtime(roomCode) {
         }
       }
 
-      // Vérification supplémentaire avec le texte déchiffré
-      const alreadyPresent = room.messages.some(m =>
-        (m._id && row.id && m._id === row.id) ||
-        (m.sender === row.sender_username && m.text && m.text === displayText && Math.abs((m.timestamp || 0) - rowTimestamp) < 5000)
-      );
-      if (alreadyPresent) return;
-
-      // Enregistrer également l'empreinte avec le texte déchiffré
-      _registerMessage(cleanCode, {
-        sender: row.sender_username,
-        text: displayText,
-        timestamp: rowTimestamp
-      });
-
       packet = {
         type: 'CHAT_MESSAGE',
         roomCode: cleanCode,
@@ -1773,9 +1866,21 @@ function subscribeRoomRealtime(roomCode) {
         fromHistory: false,
         _id: row.id || null
       };
+
+      // Vérification d'unicité avec le texte en clair
+      if (isMessageAlreadyInRoom(room, packet)) return;
+
+      // Enregistrer également l'empreinte avec le texte déchiffré
+      _registerMessage(cleanCode, {
+        id: row.id || null,
+        sender: row.sender_username,
+        text: displayText,
+        timestamp: rowTimestamp
+      });
     }
 
     if (packet) packet._id = packet._id || row.id || null;
+    if (isMessageAlreadyInRoom(room, packet)) return;
 
     // Ajouter dans l'état et afficher
     room.messages.push(packet);

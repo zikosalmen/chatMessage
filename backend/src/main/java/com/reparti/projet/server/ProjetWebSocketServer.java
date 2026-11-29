@@ -217,7 +217,7 @@ public class ProjetWebSocketServer extends WebSocketServer {
         packet.setTimestamp(System.currentTimeMillis());
 
         room.addHistory(packet);
-        room.broadcast(packet, null);
+        room.broadcast(packet, conn);
 
         emitRoomLog(room, "INFO", "[" + room.getRoomCode() + "] De: " + sender + " | \"" + truncate(packet.getText(), 40) + "\"");
     }
@@ -248,7 +248,7 @@ public class ProjetWebSocketServer extends WebSocketServer {
         persistFileLocally(packet.getFileName(), packet.getData());
 
         room.addHistory(packet);
-        room.broadcast(packet, null);
+        room.broadcast(packet, conn);
 
         emitRoomLog(room, "SUCCESS", "[" + room.getRoomCode() + "] Fichier: " + packet.getFileName()
                 + " (" + packet.getFileSize() + " o) par " + sender + " (SHA-256 valide)");
@@ -271,7 +271,7 @@ public class ProjetWebSocketServer extends WebSocketServer {
         persistFileLocally(packet.getFileName(), packet.getData());
 
         room.addHistory(packet);
-        room.broadcast(packet, null);
+        room.broadcast(packet, conn);
 
         emitRoomLog(room, "SUCCESS", "[" + room.getRoomCode() + "] Photo: " + packet.getFileName()
                 + " par " + sender + " (SHA-256 valide)");
