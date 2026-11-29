@@ -1,31 +1,22 @@
 /**
- * Configuration de l'environnement :
- * Sur Vercel (HTTPS sans WS_URL configurée) → WebSocket désactivé, Supabase Realtime utilisé.
- * En local (HTTP ou WS_URL explicite) → WebSocket Java activé.
+ * Configuration de l'environnement — Déploiement Cloud Vercel & Supabase
+ *
+ * Le projet fonctionne en mode Cloud haute disponibilité :
+ * - Supabase Realtime + Relais Serverless Vercel assurent la communication temps réel multi-appareils
+ * - Le WebSocket est réservé si une passerelle sécurisée WSS publique est explicitement fournie
  */
 const metaEnv = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : {};
-const win = typeof window !== 'undefined' ? window : { location: { protocol: 'http:', host: 'localhost', hostname: 'localhost' } };
+const win = typeof window !== 'undefined' ? window : { location: { protocol: 'https:', host: 'cryptochat.salmen-cloud.site', hostname: 'cryptochat.salmen-cloud.site' } };
 
 function resolveWsUrl() {
   const defined = (typeof __WS_URL__ !== 'undefined' && __WS_URL__) ? __WS_URL__ : (metaEnv.VITE_WS_URL || '');
 
-  // Si une URL WebSocket est explicitement configurée (variable d'env Vercel VITE_WS_URL), l'utiliser
-  if (defined && defined.trim()) {
-    // Mais ne pas utiliser une URL localhost sur un client distant (Vercel, autre réseau)
-    const isRemoteClient = win.location.hostname && win.location.hostname !== 'localhost' && win.location.hostname !== '127.0.0.1';
-    if (!isRemoteClient || !defined.includes('localhost')) {
-      return defined.trim();
-    }
+  // N'utiliser une URL WebSocket que si elle est explicitement sécurisée WSS (ex: wss://mondomaine.com)
+  if (defined && defined.trim().startsWith('wss://')) {
+    return defined.trim();
   }
 
-  // En local HTTP → serveur Java local
-  if (win.location.protocol === 'http:') {
-    const host = win.location.hostname || 'localhost';
-    return `ws://${host}:8887`;
-  }
-
-  // Sur HTTPS (Vercel, déploiement cloud) sans WS_URL configurée → PAS de WebSocket Java.
-  // Supabase Realtime prend le relais pour le temps réel multi-appareils.
+  // Sur Vercel (Production Cloud) : WebSocket local désactivé, Supabase Realtime assure 100% du temps réel
   return '';
 }
 
@@ -36,7 +27,6 @@ function getSupabaseKey() {
   } catch (_) {}
 
   const compiled = (typeof __SUPABASE_KEY__ !== 'undefined' && __SUPABASE_KEY__) ? __SUPABASE_KEY__ : (metaEnv.VITE_SUPABASE_ANON_KEY || '');
-  // Ne jamais retourner une clé secrète dans le navigateur
   if (compiled && compiled.startsWith('sb_secret_')) return '';
   return compiled;
 }

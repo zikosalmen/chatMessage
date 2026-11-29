@@ -15,7 +15,8 @@ const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_
 function getQuery(req) {
   if (req.query && typeof req.query === 'object') return req.query;
   try {
-    const url = new URL(req.url, 'http://localhost');
+    const base = 'https://' + (req.headers?.host || 'cryptochat.salmen-cloud.site');
+    const url = new URL(req.url, base);
     const q = {};
     for (const [k, v] of url.searchParams.entries()) {
       q[k] = v;

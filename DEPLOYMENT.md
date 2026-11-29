@@ -19,7 +19,7 @@ Ce document détaille comment déployer le backend Java et le frontend Vite.js s
  │                                                        │
  │   Nginx Reverse Proxy (Port 443 HTTPS / WSS)           │
  │       │                                                │
- │       │ proxy_pass http://localhost:8887               │
+ │       │ proxy_pass http://127.0.0.1:8887              │
  │       ▼                                                │
  │   Backend Java WebSocket (Port 8887)                   │
  │   - RoomManager (Multi-salons)                         │
@@ -57,8 +57,8 @@ sudo systemctl start docker
 
 ```bash
 # Cloner le dépôt
-git clone <URL_DU_DEPOT> /opt/chat-reparti
-cd /opt/chat-reparti/projet
+git clone <URL_DU_DEPOT> /opt/cryptochat
+cd /opt/cryptochat/projet
 
 # Lancer le backend en arrière-plan
 docker-compose up -d chat-backend

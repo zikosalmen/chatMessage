@@ -86,7 +86,7 @@ public class ProjetServerIntegrationTest {
 
     @Test
     public void testSameRoomCodeConnectionAndChat() throws Exception {
-        URI uri = new URI("ws://localhost:" + port);
+        URI uri = new URI("ws://127.0.0.1:" + port);
 
         // 1. Client 1 (Alice) rejoint ROOM_LSI3
         TestClient clientA = new TestClient(uri);

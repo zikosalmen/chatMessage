@@ -108,7 +108,7 @@ Ces 3 technologies de laboratoire (conçues pour des réseaux locaux fermés dan
 #### ❌ TP 7 : MOM / JMS & ActiveMQ (Non appliqué sous forme brute)
 - **Pourquoi le code brut du TP n'est pas appliqué ?**
   - Un serveur de messages JMS dédié comme **Apache ActiveMQ** nécessite un broker autonome lourd (consommant ~500 Mo de RAM) et l'API Java `javax.jms.*`.
-  - Un client léger mobile ou web ne peut pas se connecter en direct à une file JMS TCP ActiveMQ (`tcp://localhost:61616`).
+  - Un client léger mobile ou web ne peut pas se connecter en direct à une file JMS TCP ActiveMQ (`tcp://<broker-ip>:61616`).
 - **Technologie de Remplacement dans CryptoChat :**
   - **Architecture Publish/Subscribe Temps Réel Cloud & Topics de Salons** :
     Chaque salon (`roomCode`) constitue un **Topic** au sens strict du modèle Pub/Sub. La souscription asynchrone des clients (*Subscribers*) et l'émission (*Publishers*) sont gérées en temps réel sans latence par [SupabaseRealtimeService.js](file:///c:/Users/CDA%20EXPERTISE/Desktop/tp/tp-repartries/projet/frontend/src/infrastructure/supabase/SupabaseRealtimeService.js) (reposant sur PostgreSQL LISTEN/NOTIFY via WebSockets) couplé au serveur Java `RoomManager`.
@@ -199,9 +199,9 @@ Toutes les communications textuelles bénéficient d'une cryptographie de niveau
   - `POST /api/messages` : enregistrement et diffusion temps réel multi-instances.
   - `GET /api/messages?room=XXX-XXX` : consultation instantanée avec tri chronologique.
   - `DELETE /api/rooms` : suppression sécurisée et durable de l'historique d'un salon.
-- **Bascule Automatique (*Fallback Transparent*) :**
-  - En local : le client privilégie le WebSocket Java basse latence (`ws://localhost:8887`).
-  - Sur le cloud (HTTPS) : le relais Vercel et Supabase prennent automatiquement le relais pour garantir 100% de disponibilité sans rupture.
+- **Architecture Cloud Haute Disponibilité (Vercel & Supabase) :**
+  - En production Cloud : l'infrastructure repose sur le relais Serverless Vercel (`api/messages`, `api/rooms`) combiné à Supabase Realtime (PostgreSQL LISTEN/NOTIFY sur WebSockets sécurisés WSS) pour interconnecter immédiatement les clients distants (PC, tablettes, smartphones 4G/5G).
+  - Les connexions sont 100% sécurisées via HTTPS et TLS/WSS sans nécessiter d'adresse IP fixe ni de configuration de routeur.
 
 ### D. Compresseur d'Images Client & Optimisation Médias (HTML5 Canvas)
 - **Problématique :** Les smartphones modernes produisent des clichés de 5 à 15 Mo. Encodées en Base64, ces images dépassent 15 Mo et sont rejetées par les fonctions serverless (limite stricte de 4,5 Mo sur Vercel, code HTTP `413 Payload Too Large`).
@@ -272,33 +272,21 @@ sequenceDiagram
 
 ## 6. Guide de Démarrage et Déploiement
 
-### Option A : Déploiement Cloud (Production)
-L'application est pré-configurée et déployée sur :
-- **URL Publique :** [https://cryptochat.salmen-cloud.site](https://cryptochat.salmen-cloud.site)
-- **Base de Données :** Connectée au projet Supabase `zcfnwbaxmxrfbwdjsjde`.
-- Compatible smartphone, tablette et ordinateur sans aucune installation requise.
+### Déploiement Cloud en Production (Vercel & Supabase)
+L'application est entièrement hébergée en mode Cloud haute disponibilité :
+- **URL Publique de Production :** [https://cryptochat.salmen-cloud.site](https://cryptochat.salmen-cloud.site)
+- **Base de Données & Temps Réel :** Connecté au cluster Supabase Cloud `zcfnwbaxmxrfbwdjsjde`.
+- **Relais Serverless :** Fonctions Edge Vercel (`api/messages.js`, `api/rooms.js`).
+- **Accessibilité :** Directement accessible depuis n'importe quel navigateur (ordinateur, tablette, smartphone en Wi-Fi ou 4G/5G) sans installation.
 
-### Option B : Exécution en Local (Développement)
-
-#### 1. Prérequis
-- Java JDK 17 ou supérieur (`java --version`)
-- Apache Maven (`mvn --version`)
-- Node.js 18+ et npm (`node --version`)
-
-#### 2. Démarrer le Serveur Backend Java (TCP WebSocket Port 8887)
-```powershell
-cd projet\backend
-mvn clean package -DskipTests
-java -jar target\projet-backend-1.0.0.jar 8887
+### Déploiement Continu (CI/CD Automatique)
+Toute modification poussée sur la branche `main` du dépôt GitHub est automatiquement construite et déployée sur Vercel :
+```bash
+git add -A
+git commit -m "Mise à jour CryptoChat"
+git push origin main
 ```
-
-#### 3. Démarrer le Frontend Web (Vite.js)
-```powershell
-cd projet\frontend
-npm install
-npm run dev
-```
-Ouvrez votre navigateur sur `http://localhost:5173`. Vous pouvez ouvrir deux onglets ou connecter un autre appareil du réseau local sur votre adresse IP privée.
+Le pipeline Vercel prend en charge la compilation du frontend Vite et le routage des endpoints d'API serverless.
 
 ---
 
