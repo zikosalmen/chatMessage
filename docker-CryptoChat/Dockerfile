@@ -72,13 +72,13 @@ COPY --from=java-builder /build/backend/target/projet-backend-1.0.0.jar /app/bac
 COPY --from=frontend-builder /build/frontend/dist /usr/share/nginx/html
 
 # ── Copie de la configuration Nginx ──
-COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY docker-CryptoChat/nginx/nginx.conf /etc/nginx/nginx.conf
 
 # ── Copie de la configuration Supervisord ──
-COPY scripts/supervisord.conf /etc/supervisor.d/cryptochat.ini
+COPY docker-CryptoChat/scripts/supervisord.conf /etc/supervisor.d/cryptochat.ini
 
 # ── Copie du script de démarrage ──
-COPY scripts/start.sh /start.sh
+COPY docker-CryptoChat/scripts/start.sh /start.sh
 RUN chmod +x /start.sh
 
 # Ports exposés :

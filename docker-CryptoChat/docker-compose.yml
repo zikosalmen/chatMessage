@@ -29,16 +29,16 @@ services:
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-sb_publishable_BouURl5omTYNsBuAquOW5A_igrGAa5F}
         # ── WebSocket Java ──
         # wss://VOTRE_DOMAINE/ws (via Nginx reverse proxy sur /ws)
-        # Exemple : wss://cryptochat.monserveur.com/ws
-        VITE_WS_URL: ${VITE_WS_URL:-}
+        # Exemple : wss://crypto.salmen-cloud.site/ws
+        VITE_WS_URL: ${VITE_WS_URL:-wss://crypto.salmen-cloud.site/ws}
 
     container_name: cryptochat
 
     # Mapping des ports :
-    #   80  → Application accessible dans le navigateur
-    #   8887 → WebSocket Java (accès direct, optionnel si Nginx est utilisé)
+    #   PORT_HTTP (défaut: 80) → Application accessible (Nginx + Frontend + /ws)
+    #   8887                   → WebSocket Java direct (optionnel)
     ports:
-      - "80:80"
+      - "${PORT_HTTP:-80}:80"
       - "8887:8887"
 
     # Volume persistant pour les fichiers envoyés dans le chat
