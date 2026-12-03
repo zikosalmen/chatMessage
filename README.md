@@ -385,3 +385,4 @@ flowchart TD
   Même si le serveur connaît le code du salon (ex: `856-875`) pour acheminer les messages vers les bons participants, le serveur et la base de données ne possèdent pas le moteur de déchiffrement du navigateur.
 * **Sécurité des Données au Repos (*Data-at-Rest*) :**
   Dans la base Supabase, la colonne `content` ne contient que des chaînes de caractères chiffrées indéchiffrables. En cas d'intrusion ou de fuite de la base de données, la vie privée des utilisateurs est 100% préservée : aucun message ne peut être lu sans le client officiel et ses clés éphémères en mémoire vive.
+(lorahiji en supabase)
