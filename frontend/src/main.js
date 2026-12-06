@@ -1867,9 +1867,7 @@ function subscribeRoomRealtime(roomCode) {
       let displayText = row.content || '';
       if (MessageEncryptor.looksEncrypted(displayText)) {
         try {
-          if (!MessageEncryptor.getRoomSalt(cleanCode)) {
-            await userRepository.ensureRoomSalt(cleanCode);
-          }
+          await userRepository.ensureRoomSalt(cleanCode, MessageEncryptor.getRoomSalt(cleanCode));
           const dec = await MessageEncryptor.decrypt(displayText, cleanCode);
           displayText = (dec && !MessageEncryptor.looksEncrypted(dec)) ? dec : '🔒 Message sécurisé';
         } catch (_) {

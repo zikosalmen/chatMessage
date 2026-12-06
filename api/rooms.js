@@ -4,8 +4,6 @@
  * Gère l'association entre utilisateurs et salons dans le cloud.
  */
 
-import crypto from 'crypto';
-
 if (!globalThis._cryptoChatUserRooms) {
   globalThis._cryptoChatUserRooms = new Map(); // username -> Set of roomCodes
 }
@@ -79,6 +77,7 @@ export default async function handler(req, res) {
     if (requestedRoom && !query.username && !query.user) {
       const preferredSalt = (query.preferredSalt || '').trim() || null;
       let salt = null;
+      let synced = false;
 
       try {
         const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_or_create_room_salt`, {
@@ -97,23 +96,13 @@ export default async function handler(req, res) {
           const data = await rpcRes.json();
           if (typeof data === 'string' && data.trim()) {
             salt = data.trim();
+            synced = true;
+            globalThis._cryptoChatRoomSalts.set(requestedRoom, salt);
           }
         }
       } catch (_) {}
 
-      if (!salt) {
-        if (!globalThis._cryptoChatRoomSalts.has(requestedRoom)) {
-          const fallbackSalt = (preferredSalt && preferredSalt.length >= 16)
-            ? preferredSalt
-            : crypto.randomBytes(16).toString('hex');
-          globalThis._cryptoChatRoomSalts.set(requestedRoom, fallbackSalt);
-        }
-        salt = globalThis._cryptoChatRoomSalts.get(requestedRoom);
-      } else {
-        globalThis._cryptoChatRoomSalts.set(requestedRoom, salt);
-      }
-
-      return sendJson(res, 200, { roomCode: requestedRoom, salt });
+      return sendJson(res, 200, { roomCode: requestedRoom, salt: salt || preferredSalt || null, synced });
     }
 
     const username = (query.username || query.user || '').trim().toLowerCase();

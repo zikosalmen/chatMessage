@@ -18,6 +18,7 @@ export class UserRepository {
   constructor() {
     this._warned = false;
     this._saltPromises = new Map();
+    this._syncedRoomSalts = new Set();
   }
 
   get client() {
@@ -209,12 +210,17 @@ export class UserRepository {
     const cleanPreferred = preferredSalt ? String(preferredSalt).trim() : null;
     const cacheKey = `${cleanCode}:${cleanPreferred || ''}`;
 
+    if (this._syncedRoomSalts.has(cleanCode)) {
+      return MessageEncryptor.getRoomSalt(cleanCode);
+    }
+
     if (this._saltPromises.has(cacheKey)) {
       return this._saltPromises.get(cacheKey);
     }
 
     const promise = (async () => {
       let resolvedSalt = null;
+      let syncedFromCloud = false;
 
       // 1. Appel direct RPC Supabase get_or_create_room_salt
       if (this.client) {
@@ -225,6 +231,7 @@ export class UserRepository {
           });
           if (!error && typeof data === 'string' && data.trim()) {
             resolvedSalt = data.trim();
+            syncedFromCloud = true;
           }
         } catch (_) {}
       }
@@ -239,6 +246,7 @@ export class UserRepository {
             const json = await res.json();
             if (json && typeof json.salt === 'string' && json.salt.trim()) {
               resolvedSalt = json.salt.trim();
+              syncedFromCloud = !!json.synced;
             }
           }
         } catch (_) {}
@@ -251,7 +259,10 @@ export class UserRepository {
 
       if (resolvedSalt) {
         MessageEncryptor.setRoomSalt(cleanCode, resolvedSalt);
-        BrowserConsoleLogger.logSupabaseSync('ROOM SALT SYNCED', { roomCode: cleanCode });
+        if (syncedFromCloud) {
+          this._syncedRoomSalts.add(cleanCode);
+        }
+        BrowserConsoleLogger.logSupabaseSync('ROOM SALT SYNCED', { roomCode: cleanCode, syncedFromCloud });
       }
       return resolvedSalt;
     })();
