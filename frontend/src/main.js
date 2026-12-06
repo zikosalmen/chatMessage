@@ -256,11 +256,19 @@ const toastContainer       = document.getElementById('toastContainer');
 (async function bootstrap() {
   const cached = SessionCache.load();
   if (cached && cached.username) {
-    state.currentUser = { id: cached.userId, username: cached.username };
+    const initialUser = { id: cached.userId, username: cached.username };
+    const sessionCheck = await userRepository.ensureValidSession(initialUser);
+    if (!sessionCheck.valid) {
+      SessionCache.clear();
+      showAuth('login');
+      showToast(sessionCheck.reason || 'Veuillez vous reconnecter pour synchroniser les messages.', 'warn');
+      return;
+    }
+    state.currentUser = sessionCheck.user || initialUser;
     console.log(
       '%c✅ [SESSION] Session active restaurée',
       'background: #14532d; color: #86efac; font-weight: bold; padding: 2px 6px; border-radius: 3px;',
-      { username: cached.username }
+      { username: state.currentUser.username }
     );
     await handleUserEnterApp(state.currentUser);
   } else {
@@ -1922,16 +1930,17 @@ function subscribeRoomRealtime(roomCode) {
 }
 
 // Synchronisation continue multi-appareils (Cloud Relay Vercel + Supabase)
-// Garantit la réception des messages en temps réel entre réseaux différents (mobile 4G / PC)
-// Si Supabase Realtime est actif, le polling est DÉSACTIVÉ pour éviter les doublons.
-// Le polling ne sert de fallback que si Realtime n'est pas disponible.
+// Garantit la réception des messages en temps réel entre réseaux différents (mobile 4G / PC / localhost)
+// Si Realtime est abonné sur le salon actif, on vérifie en douceur toutes les 10s ; sinon fallback toutes les 2s.
+let _pollTick = 0;
 setInterval(async () => {
   if (state.activeRoomCode && state.currentUser) {
-    // Ne pas poller si Supabase Realtime est actif (évite la duplication)
-    if (realtimeService && realtimeService.isAvailable) return;
+    _pollTick++;
+    const isRealtimeActive = realtimeService && realtimeService.isRoomSubscribed(state.activeRoomCode);
+    if (isRealtimeActive && _pollTick % 5 !== 0) return;
     try {
       await loadRoomHistoryFromSupabase(state.activeRoomCode);
     } catch (_) {}
   }
-}, 1500);
+}, 2000);
 

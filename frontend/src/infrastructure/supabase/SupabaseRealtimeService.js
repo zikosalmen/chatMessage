@@ -21,6 +21,7 @@ import { BrowserConsoleLogger } from '../logging/BrowserConsoleLogger.js';
 export class SupabaseRealtimeService {
   constructor() {
     this._channels = new Map(); // roomCode → channel
+    this._subscribedRooms = new Set();
     this._client = null;
     this._available = false;
     this._init();
@@ -42,6 +43,11 @@ export class SupabaseRealtimeService {
 
   get isAvailable() {
     return this._available && !!this._client;
+  }
+
+  isRoomSubscribed(roomCode) {
+    if (!this.isAvailable || !roomCode) return false;
+    return this._subscribedRooms.has(roomCode.trim().toUpperCase());
   }
 
   /**
@@ -74,8 +80,10 @@ export class SupabaseRealtimeService {
         )
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
+            this._subscribedRooms.add(cleanCode);
             BrowserConsoleLogger.logSupabaseSync(`[REALTIME] Abonné au salon ${cleanCode} 🟢`, {});
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            this._subscribedRooms.delete(cleanCode);
             console.warn(`[REALTIME] Problème canal ${cleanCode} : ${status}`);
           }
         });
@@ -92,6 +100,7 @@ export class SupabaseRealtimeService {
    */
   unsubscribeFromRoom(roomCode) {
     const cleanCode = (roomCode || '').trim().toUpperCase();
+    this._subscribedRooms.delete(cleanCode);
     const channel = this._channels.get(cleanCode);
     if (channel && this._client) {
       this._client.removeChannel(channel);
@@ -111,5 +120,6 @@ export class SupabaseRealtimeService {
       } catch (_) {}
     }
     this._channels.clear();
+    this._subscribedRooms.clear();
   }
 }

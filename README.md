@@ -3,7 +3,7 @@
 > **Faculté des Sciences de Sfax (FSS)** — Département d'Informatique et des Communications  
 > **Filière :** Licence en Sciences de l'Informatique (LSI 3)  
 > **Matière :** Développement d'Applications Réparties (DAR)  
-> **Enseignantes :** Mme Amal ABID (Cours) & Mme Zeineb DAOUD (TP)  
+> **Enseignantes :** Mme Amal ABID Cours & TP 
 > **Étudiant :** Salmen ZEKRI  
 > **Application en Ligne :** [https://cryptochat.salmen-cloud.site](https://cryptochat.salmen-cloud.site)  
 > **Dépôt GitHub :** [https://github.com/zikosalmen/chatMessage.git](https://github.com/zikosalmen/chatMessage.git)

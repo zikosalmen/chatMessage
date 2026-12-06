@@ -2,7 +2,7 @@ import { env } from '../../core/config/env.js';
 import { getSupabaseClient, getSupabaseSessionToken, setSupabaseSessionToken } from './supabaseClient.js';
 import { MessageEncryptor } from '../crypto/MessageEncryptor.js';
 import { BrowserConsoleLogger } from '../logging/BrowserConsoleLogger.js';
-import { RegisteredUsersCache, UserRoomsCache } from '../../core/session/SessionCache.js';
+import { RegisteredUsersCache, SessionCache, UserRoomsCache } from '../../core/session/SessionCache.js';
 
 /**
  * Repository d'authentification et de persistance des utilisateurs.
@@ -19,6 +19,24 @@ export class UserRepository {
     this._warned = false;
     this._saltPromises = new Map();
     this._syncedRoomSalts = new Set();
+  }
+
+  _canUseCloudRelay() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const { hostname, port } = window.location;
+    // Vite dev server (localhost:5173) ne sert pas les fonctions serverless /api/*
+    if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '5173') {
+      return false;
+    }
+    return true;
+  }
+
+  _relayHeaders(json = true) {
+    const headers = {};
+    if (json) headers['Content-Type'] = 'application/json';
+    const token = getSupabaseSessionToken();
+    if (token) headers['x-session-token'] = token;
+    return headers;
   }
 
   get client() {
@@ -169,6 +187,24 @@ export class UserRepository {
             }
 
             if (row && !row.success) {
+              // Migration transparente d'un ancien compte local vers public.users si le mot de passe local correspond
+              const localAccount = RegisteredUsersCache.get(cleanUser);
+              if (row.error === 'Compte introuvable.' && localAccount && localAccount.passwordHash === passwordHash) {
+                const reg = await this.client.rpc('register_user', {
+                  p_id: localAccount.id || userId,
+                  p_username: cleanUser,
+                  p_password_hash: passwordHash
+                });
+                const regRow = Array.isArray(reg.data) ? reg.data[0] : reg.data;
+                if (!reg.error && regRow && regRow.success) {
+                  if (regRow.session_token) setSupabaseSessionToken(regRow.session_token);
+                  BrowserConsoleLogger.logSupabaseSync('ACCOUNT MIGRATED TO SUPABASE', { username: regRow.username });
+                  return {
+                    success: true,
+                    user: { id: regRow.user_id, username: regRow.username, sessionToken: regRow.session_token }
+                  };
+                }
+              }
               return { success: false, error: row.error || 'Identifiants invalides.' };
             }
           }
@@ -237,11 +273,11 @@ export class UserRepository {
       }
 
       // 2. Fallback via le relais Serverless Vercel (/api/rooms?room=XXX-XXX)
-      if (!resolvedSalt) {
+      if (!resolvedSalt && this._canUseCloudRelay()) {
         try {
           const qs = new URLSearchParams({ room: cleanCode });
           if (cleanPreferred) qs.set('preferredSalt', cleanPreferred);
-          const res = await fetch(`/api/rooms?${qs.toString()}`);
+          const res = await fetch(`/api/rooms?${qs.toString()}`, { headers: this._relayHeaders(false) });
           if (res.ok) {
             const json = await res.json();
             if (json && typeof json.salt === 'string' && json.salt.trim()) {
@@ -276,6 +312,68 @@ export class UserRepository {
   }
 
   /**
+   * Vérifie que le jeton de session courant est valide côté Supabase (table user_sessions).
+   * S'il s'agit d'une ancienne session locale sans jeton DB, tente une reconnexion silencieuse
+   * ou indique que l'utilisateur doit se reconnecter.
+   */
+  async ensureValidSession(user) {
+    if (!user || !user.username) return { valid: false, reason: 'Session manquante.' };
+    if (!this.client) return { valid: true, user, offline: true };
+
+    try {
+      const { data: sessionUser, error } = await this.client.rpc('current_session_username');
+      if (!error && typeof sessionUser === 'string' && sessionUser.trim().toLowerCase() === user.username.trim().toLowerCase()) {
+        return { valid: true, user };
+      }
+    } catch (_) {
+      return { valid: true, user, offline: true };
+    }
+
+    // Jeton absent, expiré ou antérieur à la migration RLS : tentative de rafraîchissement silencieux
+    const localAccount = RegisteredUsersCache.get(user.username);
+    if (localAccount && localAccount.passwordHash) {
+      try {
+        const { data, error } = await this.client.rpc('login_user', {
+          p_username: user.username.trim(),
+          p_password_hash: localAccount.passwordHash
+        });
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!error && row && row.success && row.session_token) {
+          setSupabaseSessionToken(row.session_token);
+          SessionCache.save(row.user_id || user.id, row.username || user.username, row.session_token);
+          BrowserConsoleLogger.logSupabaseSync('SESSION REFRESHED (Supabase RPC)', { username: row.username });
+          return {
+            valid: true,
+            refreshed: true,
+            user: { id: row.user_id || user.id, username: row.username || user.username, sessionToken: row.session_token }
+          };
+        }
+
+        if (!error && row && row.error === 'Compte introuvable.') {
+          const reg = await this.client.rpc('register_user', {
+            p_id: user.id || localAccount.id,
+            p_username: user.username.trim(),
+            p_password_hash: localAccount.passwordHash
+          });
+          const regRow = Array.isArray(reg.data) ? reg.data[0] : reg.data;
+          if (!reg.error && regRow && regRow.success && regRow.session_token) {
+            setSupabaseSessionToken(regRow.session_token);
+            SessionCache.save(regRow.user_id || user.id, regRow.username || user.username, regRow.session_token);
+            BrowserConsoleLogger.logSupabaseSync('SESSION MIGRATED (Supabase RPC)', { username: regRow.username });
+            return {
+              valid: true,
+              refreshed: true,
+              user: { id: regRow.user_id || user.id, username: regRow.username || user.username, sessionToken: regRow.session_token }
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    return { valid: false, reason: 'Session expirée ou non authentifiée. Veuillez vous reconnecter.' };
+  }
+
+  /**
    * Révoque la session Supabase côté base lors de la déconnexion.
    */
   async logout(token) {
@@ -302,13 +400,15 @@ export class UserRepository {
     UserRoomsCache.addRoom(cleanUser, cleanCode);
 
     // 2. Synchroniser avec le relais cloud Vercel
-    try {
-      fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
-      }).catch(() => {});
-    } catch (_) {}
+    if (this._canUseCloudRelay()) {
+      try {
+        fetch('/api/rooms', {
+          method: 'POST',
+          headers: this._relayHeaders(true),
+          body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
+        }).catch(() => {});
+      } catch (_) {}
+    }
 
     // 3. Persister dans Supabase si connecté (protégé par RLS x-session-token)
     if (this.client) {
@@ -339,13 +439,15 @@ export class UserRepository {
     UserRoomsCache.removeRoom(cleanUser, cleanCode);
 
     // 2. Supprimer du Relais Cloud Vercel (/api/rooms)
-    try {
-      fetch('/api/rooms', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
-      }).catch(() => {});
-    } catch (_) {}
+    if (this._canUseCloudRelay()) {
+      try {
+        fetch('/api/rooms', {
+          method: 'DELETE',
+          headers: this._relayHeaders(true),
+          body: JSON.stringify({ username: cleanUser, userId: cleanId, roomCode: cleanCode })
+        }).catch(() => {});
+      } catch (_) {}
+    }
 
     // 3. Supprimer de Supabase si connecté (protégé par RLS x-session-token)
     if (this.client) {
@@ -380,20 +482,22 @@ export class UserRepository {
     const localSet = new Set([...local1, ...local2]);
 
     // 2. Salons depuis le relais cloud Vercel
-    try {
-      if (cleanUser) {
-        const res = await fetch(`/api/rooms?username=${encodeURIComponent(cleanUser)}`);
-        if (res.ok) {
-          const list = await res.json();
-          if (Array.isArray(list)) {
-            list.forEach(c => {
-              const code = c ? c.trim().toUpperCase() : '';
-              if (code && !isRemoved(code)) localSet.add(code);
-            });
+    if (this._canUseCloudRelay()) {
+      try {
+        if (cleanUser) {
+          const res = await fetch(`/api/rooms?username=${encodeURIComponent(cleanUser)}`, { headers: this._relayHeaders(false) });
+          if (res.ok) {
+            const list = await res.json();
+            if (Array.isArray(list)) {
+              list.forEach(c => {
+                const code = c ? c.trim().toUpperCase() : '';
+                if (code && !isRemoved(code)) localSet.add(code);
+              });
+            }
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     // 3. Salons dans Supabase si connecté (filtrés côté serveur par RLS x-session-token)
     if (this.client) {
@@ -430,39 +534,41 @@ export class UserRepository {
     const rows = [];
 
     // 1. Relais Cloud Vercel (/api/messages)
-    try {
-      const res = await fetch(`/api/messages?room=${encodeURIComponent(cleanCode)}`);
-      if (res.ok) {
-        const cloudMessages = await res.json();
-        if (Array.isArray(cloudMessages) && cloudMessages.length > 0) {
-          cloudMessages.forEach(d => {
-            const mediaContent = d.data || d.content || d.text || '';
-            const fileName = d.fileName || d.file_name || null;
-            const fileSize = d.fileSize || d.file_size || 0;
-            const fileType = d.fileType || d.file_type || null;
+    if (this._canUseCloudRelay()) {
+      try {
+        const res = await fetch(`/api/messages?room=${encodeURIComponent(cleanCode)}`, { headers: this._relayHeaders(false) });
+        if (res.ok) {
+          const cloudMessages = await res.json();
+          if (Array.isArray(cloudMessages) && cloudMessages.length > 0) {
+            cloudMessages.forEach(d => {
+              const mediaContent = d.data || d.content || d.text || '';
+              const fileName = d.fileName || d.file_name || null;
+              const fileSize = d.fileSize || d.file_size || 0;
+              const fileType = d.fileType || d.file_type || null;
 
-            rows.push({
-              room_code: d.roomCode || d.room_code || cleanCode,
-              sender_username: d.senderUsername || d.sender || 'Participant',
-              sender_id: d.senderId || d.sender_id || null,
-              content: mediaContent,
-              data: mediaContent,
-              type: d.type || 'CHAT_MESSAGE',
-              fileName: fileName,
-              file_name: fileName,
-              fileSize: fileSize,
-              file_size: fileSize,
-              fileType: fileType,
-              file_type: fileType,
-              created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString(),
-              text: d.text || (d.type === 'CHAT_MESSAGE' ? mediaContent : null),
-              timestamp: d.timestamp || new Date(d.createdAt || d.created_at || Date.now()).getTime()
+              rows.push({
+                room_code: d.roomCode || d.room_code || cleanCode,
+                sender_username: d.senderUsername || d.sender || 'Participant',
+                sender_id: d.senderId || d.sender_id || null,
+                content: mediaContent,
+                data: mediaContent,
+                type: d.type || 'CHAT_MESSAGE',
+                fileName: fileName,
+                file_name: fileName,
+                fileSize: fileSize,
+                file_size: fileSize,
+                fileType: fileType,
+                file_type: fileType,
+                created_at: d.createdAt || d.created_at || new Date(d.timestamp || Date.now()).toISOString(),
+                text: d.text || (d.type === 'CHAT_MESSAGE' ? mediaContent : null),
+                timestamp: d.timestamp || new Date(d.createdAt || d.created_at || Date.now()).getTime()
+              });
             });
-          });
-          BrowserConsoleLogger.logSupabaseSync('CLOUD RELAY HISTORY LOADED', { roomCode: cleanCode, count: rows.length });
+            BrowserConsoleLogger.logSupabaseSync('CLOUD RELAY HISTORY LOADED', { roomCode: cleanCode, count: rows.length });
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     // 2. Supabase direct si configuré
     if (this.client) {
@@ -539,20 +645,30 @@ export class UserRepository {
     // 1. Persister dans Supabase direct si le client est configuré (ÉMISSION REALTIME UNIQUE)
     let savedInDb = false;
     if (this.client) {
+      const rowToInsert = {
+        room_code: cleanCode,
+        sender_id: payload.sender_id,
+        sender_username: senderUsername,
+        content: payload.content,
+        type: payload.type,
+        file_name: payload.file_name,
+        file_size: payload.file_size,
+        file_type: payload.file_type,
+        created_at: payload.created_at
+      };
       try {
-        const { error } = await this.client.from('messages').insert([{
-          room_code: cleanCode,
-          sender_id: payload.sender_id,
-          sender_username: senderUsername,
-          content: payload.content,
-          type: payload.type,
-          file_name: payload.file_name,
-          file_size: payload.file_size,
-          file_type: payload.file_type,
-          created_at: payload.created_at
-        }]);
+        let { error } = await this.client.from('messages').insert([rowToInsert]);
         if (error) {
-          BrowserConsoleLogger.logSupabaseSync('MESSAGE SYNC (non critique / hors-ligne)', { message: error.message });
+          console.warn('[SUPABASE] Échec insertion message :', error.code, error.message);
+          // Tentative unique de récupération de session + adhésion salon si refus RLS
+          await this.ensureValidSession({ id: senderId, username: senderUsername });
+          await this.saveUserRoom(senderId, senderUsername, cleanCode);
+          const retry = await this.client.from('messages').insert([rowToInsert]);
+          error = retry.error;
+        }
+        if (error) {
+          console.error('[SUPABASE] Insertion message refusée après retry :', error.code, error.message);
+          BrowserConsoleLogger.logSupabaseSync('MESSAGE SYNC ERROR', { code: error.code, message: error.message });
         } else {
           savedInDb = true;
           BrowserConsoleLogger.logSupabaseSync('MESSAGE SAVED (Supabase)', { roomCode: cleanCode, senderUsername, type: payload.type });
@@ -562,23 +678,26 @@ export class UserRepository {
       }
     }
 
-    // 2. Toujours envoyer au relais cloud Vercel (/api/messages)
+    // 2. Toujours envoyer au relais cloud Vercel (/api/messages) en production
     // On passe alreadyInDb pour éviter une DEUXIÈME insertion dans Supabase par le serveur
-    try {
-      const res = await fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...payload,
-          alreadyInDb: savedInDb
-        })
-      });
-      if (!res.ok) {
-        console.warn(`[UserRepository] Réponse ${res.status} du relais /api/messages`);
+    if (this._canUseCloudRelay()) {
+      try {
+        const res = await fetch('/api/messages', {
+          method: 'POST',
+          headers: this._relayHeaders(true),
+          body: JSON.stringify({
+            ...payload,
+            alreadyInDb: savedInDb
+          })
+        });
+        if (!res.ok) {
+          console.warn(`[UserRepository] Réponse ${res.status} du relais /api/messages`);
+        }
+      } catch (err) {
+        console.warn('[UserRepository] Erreur envoi /api/messages:', err.message);
       }
-    } catch (err) {
-      console.warn('[UserRepository] Erreur envoi /api/messages:', err.message);
     }
+    return { savedInDb };
   }
 }
 

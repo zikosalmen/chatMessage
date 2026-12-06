@@ -12,7 +12,33 @@ if (!globalThis._cryptoChatRoomSalts) {
 }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
-const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_secret_key || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms';
+const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_secret_key || '';
+const SUPABASE_ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+
+async function supabaseFetch(req, path, options = {}) {
+  const keysToTry = [SUPABASE_SECRET, SUPABASE_ANON].filter((k, i, arr) => k && arr.indexOf(k) === i);
+  if (keysToTry.length === 0) return null;
+
+  const sessionToken = req?.headers?.['x-session-token'];
+  let lastRes = null;
+
+  for (const key of keysToTry) {
+    const headers = {
+      ...(options.headers || {}),
+      'apikey': key,
+      'Authorization': `Bearer ${key}`
+    };
+    if (sessionToken && key === SUPABASE_ANON) {
+      headers['x-session-token'] = sessionToken;
+    }
+    const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+    lastRes = res;
+    if (res.status !== 401) {
+      return res;
+    }
+  }
+  return lastRes;
+}
 
 function getQuery(req) {
   if (req.query && typeof req.query === 'object') return req.query;
@@ -61,7 +87,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, x-session-token'
   );
 
   if (req.method === 'OPTIONS') {
@@ -80,11 +106,9 @@ export default async function handler(req, res) {
       let synced = false;
 
       try {
-        const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_or_create_room_salt`, {
+        const rpcRes = await supabaseFetch(req, '/rest/v1/rpc/get_or_create_room_salt', {
           method: 'POST',
           headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
@@ -92,7 +116,7 @@ export default async function handler(req, res) {
             p_preferred_salt: preferredSalt
           })
         });
-        if (rpcRes.ok) {
+        if (rpcRes && rpcRes.ok) {
           const data = await rpcRes.json();
           if (typeof data === 'string' && data.trim()) {
             salt = data.trim();
@@ -114,16 +138,11 @@ export default async function handler(req, res) {
 
     // Essayer de lire depuis Supabase
     try {
-      const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/user_rooms?username=eq.${encodeURIComponent(username)}&select=room_code`,
-        {
-          headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`
-          }
-        }
+      const response = await supabaseFetch(
+        req,
+        `/rest/v1/user_rooms?username=eq.${encodeURIComponent(username)}&select=room_code`
       );
-      if (response.ok) {
+      if (response && response.ok) {
         const rows = await response.json();
         rows.forEach(r => {
           if (r.room_code) memorySet.add(r.room_code.trim().toUpperCase());
@@ -154,11 +173,9 @@ export default async function handler(req, res) {
 
       // Enregistrer dans Supabase si possible
       try {
-        await fetch(`${SUPABASE_URL}/rest/v1/user_rooms`, {
+        await supabaseFetch(req, '/rest/v1/user_rooms', {
           method: 'POST',
           headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`,
             'Content-Type': 'application/json',
             'Prefer': 'resolution=merge-duplicates'
           },
@@ -194,13 +211,11 @@ export default async function handler(req, res) {
 
       // Supprimer dans Supabase
       try {
-        await fetch(`${SUPABASE_URL}/rest/v1/user_rooms?username=eq.${encodeURIComponent(username)}&room_code=eq.${encodeURIComponent(roomCode)}`, {
-          method: 'DELETE',
-          headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`
-          }
-        });
+        await supabaseFetch(
+          req,
+          `/rest/v1/user_rooms?username=eq.${encodeURIComponent(username)}&room_code=eq.${encodeURIComponent(roomCode)}`,
+          { method: 'DELETE' }
+        );
       } catch (_) {}
 
       return sendJson(res, 200, { success: true, removed: roomCode, username });

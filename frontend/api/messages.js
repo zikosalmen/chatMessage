@@ -10,7 +10,33 @@ if (!globalThis._cryptoChatRooms) {
 }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
-const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_secret_key || 'sb_secret_nhmnXfN4yCwPOg8B4U1L7g_svZE2Tms';
+const SUPABASE_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.supabase_secret_key || '';
+const SUPABASE_ANON = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+
+async function supabaseFetch(req, path, options = {}) {
+  const keysToTry = [SUPABASE_SECRET, SUPABASE_ANON].filter((k, i, arr) => k && arr.indexOf(k) === i);
+  if (keysToTry.length === 0) return null;
+
+  const sessionToken = req?.headers?.['x-session-token'];
+  let lastRes = null;
+
+  for (const key of keysToTry) {
+    const headers = {
+      ...(options.headers || {}),
+      'apikey': key,
+      'Authorization': `Bearer ${key}`
+    };
+    if (sessionToken && key === SUPABASE_ANON) {
+      headers['x-session-token'] = sessionToken;
+    }
+    const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+    lastRes = res;
+    if (res.status !== 401) {
+      return res;
+    }
+  }
+  return lastRes;
+}
 
 function getQuery(req) {
   if (req.query && typeof req.query === 'object') return req.query;
@@ -60,7 +86,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, x-session-token'
   );
 
   if (req.method === 'OPTIONS') {
@@ -81,22 +107,21 @@ export default async function handler(req, res) {
 
     const memoryMessages = globalThis._cryptoChatRooms.get(roomCode) || [];
 
-    // Essayer de récupérer également depuis Supabase via la clé secrète (relais Cloud sécurisé)
+    // Essayer de récupérer également depuis Supabase
     let dbMessages = [];
     try {
-      const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/messages?room_code=eq.${encodeURIComponent(roomCode)}&order=created_at.asc&limit=150`,
-        {
-          headers: {
-            'apikey': SUPABASE_SECRET,
-            'Authorization': `Bearer ${SUPABASE_SECRET}`
-          }
-        }
+      const response = await supabaseFetch(
+        req,
+        `/rest/v1/messages?room_code=eq.${encodeURIComponent(roomCode)}&order=created_at.asc&limit=150`
       );
-      if (response.ok) {
+      if (response && response.ok) {
         dbMessages = await response.json();
+      } else if (response) {
+        console.error('[api/messages GET] Supabase status:', response.status);
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('[api/messages GET] Erreur Supabase:', err.message);
+    }
 
     // Fusionner les messages mémoire et Supabase sans doublons
     const combinedMap = new Map();
@@ -207,14 +232,13 @@ export default async function handler(req, res) {
       roomList.push(messageObj);
       if (roomList.length > 250) roomList.shift();
 
-      // 2. Sauvegarde persistante dans Supabase en arrière-plan SEULEMENT si pas déjà inséré directement par le client
+      // 2. Sauvegarde persistante dans Supabase SEULEMENT si pas déjà inséré directement par le client
+      let dbSynced = !!body.alreadyInDb;
       if (!body.alreadyInDb) {
         try {
-          await fetch(`${SUPABASE_URL}/rest/v1/messages`, {
+          const dbRes = await supabaseFetch(req, '/rest/v1/messages', {
             method: 'POST',
             headers: {
-              'apikey': SUPABASE_SECRET,
-              'Authorization': `Bearer ${SUPABASE_SECRET}`,
               'Content-Type': 'application/json',
               'Prefer': 'return=minimal'
             },
@@ -230,10 +254,17 @@ export default async function handler(req, res) {
               created_at: new Date(timestamp).toISOString()
             })
           });
-        } catch (_) {}
+          if (dbRes && dbRes.ok) {
+            dbSynced = true;
+          } else if (dbRes) {
+            console.error('[api/messages POST] Supabase status:', dbRes.status, await dbRes.text().catch(() => ''));
+          }
+        } catch (err) {
+          console.error('[api/messages POST] Erreur Supabase:', err.message);
+        }
       }
 
-      return sendJson(res, 200, { success: true, message: messageObj });
+      return sendJson(res, 200, { success: true, dbSynced, message: messageObj });
 
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
