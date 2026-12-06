@@ -1,26 +1,26 @@
-import { createClient } from '@supabase/supabase-js';
 import { env } from '../../core/config/env.js';
+import { getSupabaseClient, getSupabaseSessionToken, setSupabaseSessionToken } from './supabaseClient.js';
+import { MessageEncryptor } from '../crypto/MessageEncryptor.js';
 import { BrowserConsoleLogger } from '../logging/BrowserConsoleLogger.js';
-import { RegisteredUsersCache, UserRoomsCache, RoomMessagesCache } from '../../core/session/SessionCache.js';
+import { RegisteredUsersCache, UserRoomsCache } from '../../core/session/SessionCache.js';
 
 /**
  * Repository d'authentification et de persistance des utilisateurs.
  * Gère l'inscription, la connexion et la synchronisation avec Supabase et le cache local.
  *
  * Clean Architecture : couche Infrastructure
- * Tables Supabase :
- *   - users (id, username, password_hash, created_at)
- *   - user_rooms (id, username, user_id, room_code, created_at)
- *   - messages (id, room_code, sender_id, sender_username, content, type, file_name, file_size, file_type, created_at)
+ * Tables / RPC Supabase :
+ *   - RPC register_user / login_user / logout_user (SECURITY DEFINER, password_hash jamais exposé)
+ *   - user_rooms (protégée par RLS par utilisateur via x-session-token)
+ *   - messages (protégée par RLS membre de salon à l'insertion)
  */
 export class UserRepository {
   constructor() {
-    this._client = null;
     this._warned = false;
+    this._saltPromises = new Map();
   }
 
   get client() {
-    if (this._client) return this._client;
     const key = env.supabaseKey;
     if (!key || key.startsWith('sb_secret_')) {
       if (typeof window !== 'undefined' && !this._warned) {
@@ -32,15 +32,11 @@ export class UserRepository {
       }
       return null;
     }
-    if (env.supabaseUrl) {
-      this._client = createClient(env.supabaseUrl, key);
-    }
-    return this._client;
+    return getSupabaseClient();
   }
 
   /**
    * Produit un ID utilisateur stable et déterministe basé sur le nom d'utilisateur.
-   * Assure que l'ID ne change JAMAIS entre les déconnexions et reconnexions.
    */
   getDeterministicUserId(username) {
     return 'usr_' + username.toLowerCase().trim().replace(/[^a-z0-9]/g, '_');
@@ -58,22 +54,21 @@ export class UserRepository {
   }
 
   /**
-   * Inscrit un nouvel utilisateur.
+   * Inscrit un nouvel utilisateur via RPC SECURITY DEFINER (sans exposer public.users).
    */
   async register(username, password) {
+    const cleanUser = username.trim();
+    if (!cleanUser || cleanUser.length < 2) {
+      return { success: false, error: 'Le pseudo doit comporter au moins 2 caractères.' };
+    }
+    if (!password || password.length < 4) {
+      return { success: false, error: 'Le mot de passe doit comporter au moins 4 caractères.' };
+    }
+
+    const passwordHash = await this.hashPassword(password);
+    const userId = this.getDeterministicUserId(cleanUser);
+
     try {
-      const cleanUser = username.trim();
-      if (!cleanUser || cleanUser.length < 2) {
-        return { success: false, error: 'Le pseudo doit comporter au moins 2 caractères.' };
-      }
-      if (!password || password.length < 4) {
-        return { success: false, error: 'Le mot de passe doit comporter au moins 4 caractères.' };
-      }
-
-      const passwordHash = await this.hashPassword(password);
-      const userId = this.getDeterministicUserId(cleanUser);
-
-      // Toujours persister localement d'abord (garantie zéro perte)
       RegisteredUsersCache.save(cleanUser, {
         id: userId,
         username: cleanUser,
@@ -87,95 +82,198 @@ export class UserRepository {
         return { success: true, user, offline: true };
       }
 
-      // Vérifier si le pseudo existe déjà dans Supabase
       try {
-        const { data: existing } = await this.client
-          .from('users')
-          .select('id')
-          .eq('username', cleanUser)
-          .single();
+        const { data, error } = await this.client.rpc('register_user', {
+          p_id: userId,
+          p_username: cleanUser,
+          p_password_hash: passwordHash
+        });
 
-        if (existing) {
-          return { success: false, error: 'Ce pseudo est déjà utilisé.' };
+        if (error) {
+          BrowserConsoleLogger.logSupabaseSync('REGISTER (RPC indisponible, enregistré localement)', { error: error.message });
+          return { success: true, user: { id: userId, username: cleanUser }, offline: true };
         }
 
-        await this.client
-          .from('users')
-          .insert([{ id: userId, username: cleanUser, password_hash: passwordHash }]);
+        const row = Array.isArray(data) ? data[0] : data;
+        if (row && !row.success) {
+          return { success: false, error: row.error || 'Ce pseudo est déjà utilisé.' };
+        }
 
-        BrowserConsoleLogger.logSupabaseSync('REGISTER SUCCESS (Supabase)', { username: cleanUser, userId });
+        const resolvedId = row?.user_id || userId;
+        const resolvedName = row?.username || cleanUser;
+        const sessionToken = row?.session_token || null;
+        if (sessionToken) {
+          setSupabaseSessionToken(sessionToken);
+        }
+
+        BrowserConsoleLogger.logSupabaseSync('REGISTER SUCCESS (Supabase RPC)', { username: resolvedName, userId: resolvedId });
+        return {
+          success: true,
+          user: { id: resolvedId, username: resolvedName, sessionToken }
+        };
       } catch (dbErr) {
-        BrowserConsoleLogger.logSupabaseSync('REGISTER (table absente, enregistré localement)', { error: dbErr.message });
+        BrowserConsoleLogger.logSupabaseSync('REGISTER (erreur réseau, enregistré localement)', { error: dbErr.message });
       }
 
-      return { success: true, user: { id: userId, username: cleanUser } };
-
-    } catch (err) {
-      const cleanUser = username.trim();
-      const userId = this.getDeterministicUserId(cleanUser);
+      return { success: true, user: { id: userId, username: cleanUser }, offline: true };
+    } catch (_) {
       return { success: true, user: { id: userId, username: cleanUser }, offline: true };
     }
   }
 
   /**
-   * Connecte un utilisateur existant.
-   * Vérifie le compte local puis Supabase sans jamais modifier l'ID utilisateur.
+   * Connecte un utilisateur existant via RPC SECURITY DEFINER et récupère un jeton de session RLS.
    */
   async login(username, password) {
+    const cleanUser = username.trim();
+    if (!cleanUser || cleanUser.length < 2) {
+      return { success: false, error: 'Le pseudo doit comporter au moins 2 caractères.' };
+    }
+
+    const passwordHash = await this.hashPassword(password);
+    const userId = this.getDeterministicUserId(cleanUser);
+
     try {
-      const cleanUser = username.trim();
-      const passwordHash = await this.hashPassword(password);
-      const userId = this.getDeterministicUserId(cleanUser);
-
-      // 1. Vérification dans le registre local
-      const localAccount = RegisteredUsersCache.get(cleanUser);
-      if (localAccount && localAccount.passwordHash === passwordHash) {
-        BrowserConsoleLogger.logSupabaseSync('LOGIN SUCCESS (local cache)', { username: cleanUser, userId: localAccount.id });
-        return { success: true, user: { id: localAccount.id, username: localAccount.username } };
-      }
-
-      // 2. Vérification dans Supabase si connecté
+      // 1. Vérification distante via RPC Supabase (retourne un session_token valide pour RLS)
       if (this.client) {
         try {
-          const { data, error } = await this.client
-            .from('users')
-            .select('id, username, password_hash')
-            .eq('username', cleanUser)
-            .single();
+          const { data, error } = await this.client.rpc('login_user', {
+            p_username: cleanUser,
+            p_password_hash: passwordHash
+          });
 
-          if (data && !error) {
-            if (data.password_hash !== passwordHash) {
-              return { success: false, error: 'Mot de passe incorrect.' };
+          if (!error && data) {
+            const row = Array.isArray(data) ? data[0] : data;
+            if (row && row.success) {
+              const resolvedId = row.user_id || userId;
+              const resolvedName = row.username || cleanUser;
+              const sessionToken = row.session_token || null;
+              if (sessionToken) {
+                setSupabaseSessionToken(sessionToken);
+              }
+
+              const existingRooms = UserRoomsCache.getRooms(resolvedName);
+              RegisteredUsersCache.save(resolvedName, {
+                id: resolvedId,
+                username: resolvedName,
+                passwordHash,
+                rooms: existingRooms
+              });
+
+              BrowserConsoleLogger.logSupabaseSync('LOGIN SUCCESS (Supabase RPC)', { username: resolvedName, userId: resolvedId });
+              return {
+                success: true,
+                user: { id: resolvedId, username: resolvedName, sessionToken }
+              };
             }
-            // Mémoriser dans le cache local en conservant tous les salons existants
-            const existingRooms = UserRoomsCache.getRooms(cleanUser);
-            RegisteredUsersCache.save(cleanUser, {
-              id: data.id || userId,
-              username: data.username,
-              passwordHash,
-              rooms: existingRooms
-            });
-            BrowserConsoleLogger.logSupabaseSync('LOGIN SUCCESS (Supabase)', { username: cleanUser, userId: data.id });
-            return { success: true, user: { id: data.id || userId, username: data.username } };
+
+            if (row && !row.success) {
+              return { success: false, error: row.error || 'Identifiants invalides.' };
+            }
           }
         } catch (_) {}
       }
 
-      // 3. Si premier login ou mode hors-ligne sans compte préalable, autoriser avec l'ID déterministe
+      // 2. Fallback hors-ligne : vérification dans le registre local
+      const localAccount = RegisteredUsersCache.get(cleanUser);
+      if (localAccount) {
+        if (localAccount.passwordHash !== passwordHash) {
+          return { success: false, error: 'Mot de passe incorrect.' };
+        }
+        BrowserConsoleLogger.logSupabaseSync('LOGIN SUCCESS (local cache)', { username: cleanUser, userId: localAccount.id });
+        return { success: true, user: { id: localAccount.id, username: localAccount.username }, offline: true };
+      }
+
+      // 3. Premier login hors-ligne sans compte préalable (mode local pur)
       const existingRooms = UserRoomsCache.getRooms(cleanUser);
       RegisteredUsersCache.save(cleanUser, {
-        id: localAccount ? localAccount.id : userId,
+        id: userId,
         username: cleanUser,
         passwordHash,
         rooms: existingRooms
       });
       BrowserConsoleLogger.logSupabaseSync('LOGIN SUCCESS (fallback session)', { username: cleanUser, userId });
-      return { success: true, user: { id: localAccount ? localAccount.id : userId, username: cleanUser }, offline: true };
-
-    } catch (err) {
-      const cleanUser = username.trim();
-      const userId = this.getDeterministicUserId(cleanUser);
       return { success: true, user: { id: userId, username: cleanUser }, offline: true };
+    } catch (_) {
+      return { success: true, user: { id: userId, username: cleanUser }, offline: true };
+    }
+  }
+
+  /**
+   * Récupère ou crée le sel aléatoire partagé d'un salon dans Supabase (et relais Cloud),
+   * puis le mémorise dans MessageEncryptor. Garantit la même clé entre local Java et Cloud.
+   */
+  async ensureRoomSalt(roomCode, preferredSalt = null) {
+    if (!roomCode) return null;
+    const cleanCode = roomCode.trim().toUpperCase();
+    const cleanPreferred = preferredSalt ? String(preferredSalt).trim() : null;
+    const cacheKey = `${cleanCode}:${cleanPreferred || ''}`;
+
+    if (this._saltPromises.has(cacheKey)) {
+      return this._saltPromises.get(cacheKey);
+    }
+
+    const promise = (async () => {
+      let resolvedSalt = null;
+
+      // 1. Appel direct RPC Supabase get_or_create_room_salt
+      if (this.client) {
+        try {
+          const { data, error } = await this.client.rpc('get_or_create_room_salt', {
+            p_room_code: cleanCode,
+            p_preferred_salt: cleanPreferred
+          });
+          if (!error && typeof data === 'string' && data.trim()) {
+            resolvedSalt = data.trim();
+          }
+        } catch (_) {}
+      }
+
+      // 2. Fallback via le relais Serverless Vercel (/api/rooms?room=XXX-XXX)
+      if (!resolvedSalt) {
+        try {
+          const qs = new URLSearchParams({ room: cleanCode });
+          if (cleanPreferred) qs.set('preferredSalt', cleanPreferred);
+          const res = await fetch(`/api/rooms?${qs.toString()}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json && typeof json.salt === 'string' && json.salt.trim()) {
+              resolvedSalt = json.salt.trim();
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Fallback local si hors-ligne complet
+      if (!resolvedSalt) {
+        resolvedSalt = cleanPreferred || MessageEncryptor.getRoomSalt(cleanCode);
+      }
+
+      if (resolvedSalt) {
+        MessageEncryptor.setRoomSalt(cleanCode, resolvedSalt);
+        BrowserConsoleLogger.logSupabaseSync('ROOM SALT SYNCED', { roomCode: cleanCode });
+      }
+      return resolvedSalt;
+    })();
+
+    this._saltPromises.set(cacheKey, promise);
+    try {
+      return await promise;
+    } finally {
+      this._saltPromises.delete(cacheKey);
+    }
+  }
+
+  /**
+   * Révoque la session Supabase côté base lors de la déconnexion.
+   */
+  async logout(token) {
+    const activeToken = token || getSupabaseSessionToken();
+    setSupabaseSessionToken(null);
+    if (this.client && activeToken) {
+      try {
+        await this.client.rpc('logout_user', { p_token: activeToken });
+      } catch (_) {}
     }
   }
 
@@ -185,7 +283,7 @@ export class UserRepository {
   async saveUserRoom(userId, username, roomCode) {
     if (!roomCode || !username) return;
     const cleanCode = roomCode.trim().toUpperCase();
-    const cleanUser = username.trim();
+    const cleanUser = username.trim().toLowerCase();
     const cleanId = userId ? String(userId).trim() : this.getDeterministicUserId(cleanUser);
 
     // 1. Toujours enregistrer en cache local immédiatement
@@ -201,7 +299,7 @@ export class UserRepository {
       }).catch(() => {});
     } catch (_) {}
 
-    // 3. Persister dans Supabase si connecté
+    // 3. Persister dans Supabase si connecté (protégé par RLS x-session-token)
     if (this.client) {
       try {
         const { error } = await this.client.from('user_rooms').upsert([
@@ -238,7 +336,7 @@ export class UserRepository {
       }).catch(() => {});
     } catch (_) {}
 
-    // 3. Supprimer de Supabase si connecté
+    // 3. Supprimer de Supabase si connecté (protégé par RLS x-session-token)
     if (this.client) {
       try {
         await this.client
@@ -286,9 +384,8 @@ export class UserRepository {
       }
     } catch (_) {}
 
-    // 3. Salons dans Supabase si connecté
+    // 3. Salons dans Supabase si connecté (filtrés côté serveur par RLS x-session-token)
     if (this.client) {
-      // Depuis la table user_rooms uniquement (jamais depuis messages pour permettre de quitter un salon)
       try {
         if (cleanUser) {
           const { data: userRooms } = await this.client
@@ -306,7 +403,6 @@ export class UserRepository {
     }
 
     const result = Array.from(localSet).filter(c => !isRemoved(c));
-    // Persister dans le cache local
     result.forEach(code => {
       if (cleanId) UserRoomsCache.addRoom(cleanId, code);
       if (cleanUser) UserRoomsCache.addRoom(cleanUser, code);

@@ -22,7 +22,12 @@ export class SendMessageUseCase {
     const cleanCode = roomCode.trim().toUpperCase();
     const trimmedText = rawText.trim();
 
-    // 1. Chiffrement AES-GCM pour le stockage Supabase au repos
+    // 1. S'assurer que le sel partagé du salon (Supabase / serveur) est chargé avant de chiffrer
+    if (this.userRepository && !MessageEncryptor.getRoomSalt(cleanCode)) {
+      await this.userRepository.ensureRoomSalt(cleanCode);
+    }
+
+    // 2. Chiffrement AES-GCM pour le stockage Supabase au repos
     const encryptedForDb = await MessageEncryptor.encrypt(trimmedText, cleanCode);
 
     // 2. Trame WebSocket pour diffusion en temps réel (texte clair lisible)
@@ -45,8 +50,8 @@ export class SendMessageUseCase {
 
     // 6. Sauvegarde chiffrée dans Supabase + relais Cloud + enregistrement du salon
     if (this.userRepository) {
-      this.userRepository.saveUserRoom(senderId, sender, cleanCode);
-      this.userRepository.saveMessage({
+      await this.userRepository.saveUserRoom(senderId, sender, cleanCode);
+      await this.userRepository.saveMessage({
         roomCode: cleanCode,
         senderId: senderId,
         senderUsername: sender,

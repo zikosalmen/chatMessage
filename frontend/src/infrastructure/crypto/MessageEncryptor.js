@@ -55,14 +55,15 @@ export class MessageEncryptor {
    * Dérive une clé cryptographique AES-256 depuis le code de salon et son sel aléatoire unique.
    * PBKDF2 avec 100 000 itérations sur SHA-256.
    * @param {string} roomCode - Code du salon (ex: "856-875")
+   * @param {string|null} explicitSalt - Sel optionnel explicite (utilisé pour fallback compatibilité)
    * @returns {Promise<CryptoKey>}
    */
-  static async deriveKey(roomCode) {
+  static async deriveKey(roomCode, explicitSalt = null) {
     const cleanCode = (roomCode || '').trim().toUpperCase();
     const encoder = new TextEncoder();
 
-    // Récupérer le sel aléatoire unique propre à ce salon (stocké sur le serveur)
-    const specificSalt = this.getRoomSalt(cleanCode);
+    // Récupérer le sel aléatoire unique propre à ce salon (synchronisé via Supabase / serveur)
+    const specificSalt = explicitSalt || this.getRoomSalt(cleanCode);
     const saltString = specificSalt || `room_salt_${cleanCode}_lsi3_2026`;
     const salt = encoder.encode(saltString);
 
@@ -165,27 +166,16 @@ export class MessageEncryptor {
         } catch (_) {}
       }
 
-      // Fallback de compatibilité : tentative avec le sel statique si d'anciens messages avaient été enregistrés
-      try {
-        const legacySalt = new TextEncoder().encode('chat-reparti-lsi3-sel-2026');
-        const legacyKeyMat = await crypto.subtle.importKey(
-          'raw',
-          new TextEncoder().encode(cleanUpper),
-          { name: 'PBKDF2' },
-          false,
-          ['deriveKey']
-        );
-        const legacyKey = await crypto.subtle.deriveKey(
-          { name: 'PBKDF2', salt: legacySalt, iterations: 100_000, hash: 'SHA-256' },
-          legacyKeyMat,
-          { name: 'AES-GCM', length: 256 },
-          false,
-          ['decrypt']
-        );
-        const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacyKey, ciphertext);
-        const text = new TextDecoder().decode(dec);
-        if (text) return text;
-      } catch (_) {}
+      // Fallback de compatibilité : anciens messages chiffrés avec le sel déterministe ou legacy
+      const fallbackSalts = [`room_salt_${cleanUpper}_lsi3_2026`, 'chat-reparti-lsi3-sel-2026'];
+      for (const fallbackSalt of fallbackSalts) {
+        try {
+          const fallbackKey = await this.deriveKey(cleanUpper, fallbackSalt);
+          const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, fallbackKey, ciphertext);
+          const text = new TextDecoder().decode(dec);
+          if (text) return text;
+        } catch (_) {}
+      }
 
       return base64Data;
     } catch {

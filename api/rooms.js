@@ -4,8 +4,13 @@
  * Gère l'association entre utilisateurs et salons dans le cloud.
  */
 
+import crypto from 'crypto';
+
 if (!globalThis._cryptoChatUserRooms) {
   globalThis._cryptoChatUserRooms = new Map(); // username -> Set of roomCodes
+}
+if (!globalThis._cryptoChatRoomSalts) {
+  globalThis._cryptoChatRoomSalts = new Map(); // roomCode -> salt
 }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://zcfnwbaxmxrfbwdjsjde.supabase.co';
@@ -68,8 +73,49 @@ export default async function handler(req, res) {
 
   const query = getQuery(req);
 
-  // --- GET : Lister les salons d'un utilisateur ---
+  // --- GET : Récupérer le sel d'un salon (?room=XXX-XXX) ou lister les salons d'un utilisateur ---
   if (req.method === 'GET') {
+    const requestedRoom = (query.room || query.room_code || '').trim().toUpperCase();
+    if (requestedRoom && !query.username && !query.user) {
+      const preferredSalt = (query.preferredSalt || '').trim() || null;
+      let salt = null;
+
+      try {
+        const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_or_create_room_salt`, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_SECRET,
+            'Authorization': `Bearer ${SUPABASE_SECRET}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            p_room_code: requestedRoom,
+            p_preferred_salt: preferredSalt
+          })
+        });
+        if (rpcRes.ok) {
+          const data = await rpcRes.json();
+          if (typeof data === 'string' && data.trim()) {
+            salt = data.trim();
+          }
+        }
+      } catch (_) {}
+
+      if (!salt) {
+        if (!globalThis._cryptoChatRoomSalts.has(requestedRoom)) {
+          const fallbackSalt = (preferredSalt && preferredSalt.length >= 16)
+            ? preferredSalt
+            : crypto.randomBytes(16).toString('hex');
+          globalThis._cryptoChatRoomSalts.set(requestedRoom, fallbackSalt);
+        }
+        salt = globalThis._cryptoChatRoomSalts.get(requestedRoom);
+      } else {
+        globalThis._cryptoChatRoomSalts.set(requestedRoom, salt);
+      }
+
+      return sendJson(res, 200, { roomCode: requestedRoom, salt });
+    }
+
     const username = (query.username || query.user || '').trim().toLowerCase();
     if (!username) {
       return sendJson(res, 200, []);

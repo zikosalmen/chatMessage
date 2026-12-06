@@ -417,7 +417,7 @@ authForm.addEventListener('submit', async (e) => {
 
   // Connexion validée
   state.currentUser = result.user;
-  SessionCache.save(result.user.id, result.user.username, result.user.id);
+  SessionCache.save(result.user.id, result.user.username, result.user.sessionToken || result.user.id);
 
   console.log(
     `%c🔑 [AUTH] ${state.authMode === 'register' ? 'Inscription' : 'Connexion'} réussie : ${result.user.username}`,
@@ -511,6 +511,7 @@ if (logoutLobbyBtn) {
       icon: '👋'
     });
     if (confirmed) {
+      await userRepository.logout();
       SessionCache.clear();
       state.currentUser = null;
       showAuth('login');
@@ -690,13 +691,15 @@ networkService.onMessage(async (packet) => {
       const code = (packet.roomCode || '').trim().toUpperCase();
       if (!code) break;
 
-      // Enregistrer le sel unique aléatoire du salon transmis par le serveur
+      // Synchroniser le sel aléatoire du salon avec Supabase (priorité au sel cloud s'il existe déjà)
       if (packet.salt) {
-        MessageEncryptor.setRoomSalt(code, packet.salt);
+        const syncedSalt = await userRepository.ensureRoomSalt(code, packet.salt);
         console.log(
-          `%c🔐 [E2EE] Sel cryptographique unique configuré pour ${code} : ${packet.salt}`,
+          `%c🔐 [E2EE] Sel cryptographique synchronisé pour ${code} : ${syncedSalt || packet.salt}`,
           'color: #10b981; font-size: 11px; font-weight: bold;'
         );
+      } else {
+        await userRepository.ensureRoomSalt(code, MessageEncryptor.getRoomSalt(code));
       }
 
       if (state.currentUser) {
@@ -744,7 +747,7 @@ networkService.onMessage(async (packet) => {
     case 'USER_JOINED': {
       const code = (packet.roomCode || '').trim().toUpperCase();
       if (packet.salt) {
-        MessageEncryptor.setRoomSalt(code, packet.salt);
+        await userRepository.ensureRoomSalt(code, packet.salt);
       }
       if (state.rooms[code]) {
         state.rooms[code].members = packet.userList || state.rooms[code].members;
@@ -900,6 +903,7 @@ async function loadRoomHistoryFromSupabase(roomCode) {
   _loadingRooms.add(cleanCode);
 
   try {
+    await userRepository.ensureRoomSalt(cleanCode, MessageEncryptor.getRoomSalt(cleanCode));
     const history = await userRepository.loadRoomHistory(cleanCode);
     if (!history || history.length === 0) return;
 
@@ -1566,6 +1570,7 @@ leaveAppBtn.addEventListener('click', async () => {
     }
     networkService.close();
     realtimeService.destroy(); // Fermer tous les canaux Supabase Realtime
+    await userRepository.logout();
     SessionCache.clear();
     state.currentUser = null;
     state.rooms = {};
@@ -1862,6 +1867,9 @@ function subscribeRoomRealtime(roomCode) {
       let displayText = row.content || '';
       if (MessageEncryptor.looksEncrypted(displayText)) {
         try {
+          if (!MessageEncryptor.getRoomSalt(cleanCode)) {
+            await userRepository.ensureRoomSalt(cleanCode);
+          }
           const dec = await MessageEncryptor.decrypt(displayText, cleanCode);
           displayText = (dec && !MessageEncryptor.looksEncrypted(dec)) ? dec : '🔒 Message sécurisé';
         } catch (_) {

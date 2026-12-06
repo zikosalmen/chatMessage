@@ -84,7 +84,7 @@ export class SendAttachmentUseCase {
     if (this.userRepository) {
       if (onProgress) onProgress(90, 'Synchronisation des participants...');
       try {
-        this.userRepository.saveUserRoom(senderId, sender, cleanCode);
+        await this.userRepository.saveUserRoom(senderId, sender, cleanCode);
         await this.userRepository.saveMessage({
           roomCode: cleanCode,
           senderId: senderId,
